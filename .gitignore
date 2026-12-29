@@ -1,0 +1,33 @@
+# dependencies / build
+node_modules/
+dist/
+build/
+.next/
+coverage/
+*.log
+
+# env / secrets — never commit real values
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Flutter / Android
+apps/android/.dart_tool/
+apps/android/build/
+apps/android/android/.gradle/
+apps/android/android/local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+google-services.json
+
+# editors / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Supabase CLI local state
+.supabase/
