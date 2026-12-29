@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/order_reject.response.schema.json",
+  "title": "order_reject — response data",
+  "description": "Rejected order summary. Cost-free staff schema. This schema describes envelope.data.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "order_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "state": {
+      "$ref": "common.schema.json#/$defs/order_state"
+    },
+    "payment_state": {
+      "$ref": "common.schema.json#/$defs/payment_state"
+    },
+    "rejected_at": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "customer_notified": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "order_id",
+    "state",
+    "payment_state",
+    "customer_notified"
+  ]
+}

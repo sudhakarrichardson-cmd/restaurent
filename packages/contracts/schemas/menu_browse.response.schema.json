@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/menu_browse.response.schema.json",
+  "title": "menu_browse — response data",
+  "description": "Guest browse allowed (OTP only to order). Selling prices only; no cost fields exist in this schema. This schema describes envelope.data.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "session": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/session_name"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "session_open": {
+      "type": "boolean"
+    },
+    "categories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "category_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "item_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "veg": {
+                  "type": "boolean"
+                },
+                "sessions": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "common.schema.json#/$defs/session_name"
+                  },
+                  "minItems": 1
+                },
+                "price_paise": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Integer paise (Rs1 = 100)."
+                },
+                "gst_rate_bp": {
+                  "$ref": "common.schema.json#/$defs/gst_rate_bp"
+                },
+                "available": {
+                  "type": "boolean"
+                },
+                "variants": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "variant_id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "price_paise": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Integer paise (Rs1 = 100)."
+                      },
+                      "available": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "variant_id",
+                      "name",
+                      "price_paise",
+                      "available"
+                    ]
+                  }
+                },
+                "addons": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "addon_id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "price_paise": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Integer paise (Rs1 = 100)."
+                      },
+                      "available": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "addon_id",
+                      "name",
+                      "price_paise",
+                      "available"
+                    ]
+                  }
+                },
+                "image_url": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "item_id",
+                "name",
+                "veg",
+                "sessions",
+                "price_paise",
+                "gst_rate_bp",
+                "available",
+                "variants",
+                "addons"
+              ]
+            }
+          }
+        },
+        "required": [
+          "category_id",
+          "name",
+          "items"
+        ]
+      }
+    },
+    "page": {
+      "$ref": "pagination.schema.json#/$defs/page"
+    }
+  },
+  "required": [
+    "session_open",
+    "categories",
+    "page"
+  ]
+}

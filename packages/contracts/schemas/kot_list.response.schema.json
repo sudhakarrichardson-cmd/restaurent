@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/kot_list.response.schema.json",
+  "title": "kot_list — response data",
+  "description": "Kitchen queue (design kitchen_queue). PRICE-FREE BY SCHEMA: no price, total, cost, margin, customer or payment fields exist here (R8). Priority by prep_start/accept time. This schema describes envelope.data.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "orders": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "order_number": {
+            "type": "string",
+            "minLength": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "preparing",
+              "ready"
+            ]
+          },
+          "order_type": {
+            "$ref": "common.schema.json#/$defs/order_type"
+          },
+          "channel": {
+            "$ref": "common.schema.json#/$defs/channel"
+          },
+          "accepted_at": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "prep_start": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scheduled_for": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kot_printed": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "variant_name": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "qty": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "addons": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "note": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "qty",
+                "addons"
+              ]
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "order_id",
+          "order_number",
+          "state",
+          "order_type",
+          "channel",
+          "kot_printed",
+          "items"
+        ]
+      }
+    },
+    "page": {
+      "$ref": "pagination.schema.json#/$defs/page"
+    }
+  },
+  "required": [
+    "orders",
+    "page"
+  ]
+}

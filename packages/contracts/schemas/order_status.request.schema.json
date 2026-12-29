@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/order_status.request.schema.json",
+  "title": "order_status — request",
+  "description": "Role-filtered view selected server-side by token: customer=own full, staff full, chef price-free, delivery address+collect only. Variants are separate schemas; a chef/delivery payload cannot contain price/cost fields.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "order_id": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "order_id"
+  ]
+}

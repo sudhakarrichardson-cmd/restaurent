@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/menu_item_create.request.schema.json",
+  "title": "menu_item_create — request",
+  "description": "Owner/manager create a menu item with selling price only. Bought price/cost is never accepted here (owner-only cost tools are a separate schema/phase). Menu/price change is a sensitive action: agent-initiated calls need the confirmation-token flow.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "idempotency_key": {
+      "$ref": "common.schema.json#/$defs/idempotency_key"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "veg": {
+      "type": "boolean"
+    },
+    "price_paise": {
+      "$ref": "common.schema.json#/$defs/paise"
+    },
+    "gst_rate_bp": {
+      "$ref": "common.schema.json#/$defs/gst_rate_bp"
+    },
+    "hsn_sac": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "category_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/session_name"
+      }
+    },
+    "available": {
+      "type": "boolean"
+    },
+    "confirmation_token": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/confirmation_token"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "idempotency_key",
+    "name",
+    "veg",
+    "price_paise",
+    "gst_rate_bp",
+    "sessions"
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/kot_list.request.schema.json",
+  "title": "kot_list — request",
+  "description": "Kitchen queue (design kitchen_queue). PRICE-FREE BY SCHEMA: no price, total, cost, margin, customer or payment fields exist here (R8). Priority by prep_start/accept time.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "branch_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "states": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "accepted",
+          "preparing",
+          "ready"
+        ]
+      },
+      "default": [
+        "accepted",
+        "preparing"
+      ]
+    },
+    "pagination": {
+      "$ref": "pagination.schema.json#/$defs/request"
+    }
+  }
+}

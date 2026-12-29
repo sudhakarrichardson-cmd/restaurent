@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/order_delivery_update.request.schema.json",
+  "title": "order_delivery_update — request",
+  "description": "Assigned delivery staff (or cashier/manager/owner) delivery state update. Reason mandatory for delivery_failed (server-enforced). Collection of cash/UPI is recorded separately via payment_record. State-idempotent.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "order_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "idempotency_key": {
+      "$ref": "common.schema.json#/$defs/idempotency_key"
+    },
+    "to_state": {
+      "type": "string",
+      "enum": [
+        "out_for_delivery",
+        "delivered",
+        "delivery_failed",
+        "returned"
+      ]
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "branch_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "order_id",
+    "idempotency_key",
+    "to_state"
+  ]
+}

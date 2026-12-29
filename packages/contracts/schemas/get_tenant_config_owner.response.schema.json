@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/get_tenant_config_owner.response.schema.json",
+  "title": "get_tenant_config_owner — response data",
+  "description": "Owner-only config section. owner_view is null only when not_modified is true. This schema describes envelope.data.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "config_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "not_modified": {
+      "type": "boolean"
+    },
+    "owner_view": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "branch_gstins": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "branch_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "gstin": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "branch_id",
+                  "gstin"
+                ]
+              }
+            },
+            "discount_policy": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "manager_max_percent_bp": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                "manager_max_paise": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Integer paise (Rs1 = 100)."
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "manager_max_percent_bp",
+                "manager_max_paise"
+              ]
+            }
+          },
+          "required": [
+            "branch_gstins",
+            "discount_policy"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "config_version",
+    "not_modified",
+    "owner_view"
+  ]
+}

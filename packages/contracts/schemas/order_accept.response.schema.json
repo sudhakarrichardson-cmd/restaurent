@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/order_accept.response.schema.json",
+  "title": "order_accept — response data",
+  "description": "Owner/manager/cashier. State-idempotent: repeating accept returns current state. Scheduled orders accepted at booking. This schema describes envelope.data.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "order_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "state": {
+      "$ref": "common.schema.json#/$defs/order_state"
+    },
+    "payment_state": {
+      "$ref": "common.schema.json#/$defs/payment_state"
+    },
+    "accepted_at": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "eta_minutes": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "invoice_number": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "description": "Tax invoice issued at acceptance when GST enabled."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "kot_queued": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "order_id",
+    "state",
+    "payment_state",
+    "kot_queued"
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/payment_record.response.schema.json",
+  "title": "payment_record — response data",
+  "description": "Collection outcome with remaining collect amount. Cost-free. This schema describes envelope.data.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "payment_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "order_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "payment_state": {
+      "$ref": "common.schema.json#/$defs/payment_state"
+    },
+    "amount_recorded_paise": {
+      "$ref": "common.schema.json#/$defs/paise"
+    },
+    "amount_paid_total_paise": {
+      "$ref": "common.schema.json#/$defs/paise"
+    },
+    "collect_amount_paise": {
+      "$ref": "common.schema.json#/$defs/paise"
+    },
+    "recorded_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
+  },
+  "required": [
+    "payment_id",
+    "order_id",
+    "payment_state",
+    "amount_recorded_paise",
+    "amount_paid_total_paise",
+    "collect_amount_paise",
+    "recorded_at"
+  ]
+}

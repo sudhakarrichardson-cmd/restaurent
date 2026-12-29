@@ -1,0 +1,353 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/order_status.response.schema.json",
+  "title": "order_status — response data",
+  "description": "Role-filtered view selected server-side by token: customer=own full, staff full, chef price-free AND payment-free, delivery address+phone+collect+state only (no customer name). Variants are separate schemas; a chef/delivery payload cannot contain price/cost fields. This schema describes envelope.data.",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "order_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "order_number": {
+          "type": "string",
+          "minLength": 1
+        },
+        "state": {
+          "$ref": "common.schema.json#/$defs/order_state"
+        },
+        "payment_state": {
+          "$ref": "common.schema.json#/$defs/payment_state"
+        },
+        "order_type": {
+          "$ref": "common.schema.json#/$defs/order_type"
+        },
+        "placed_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "scheduled_for": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "eta_minutes": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status_history": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "state": {
+                "$ref": "common.schema.json#/$defs/order_state"
+              },
+              "at": {
+                "$ref": "common.schema.json#/$defs/timestamp"
+              }
+            },
+            "required": [
+              "state",
+              "at"
+            ]
+          }
+        },
+        "view": {
+          "const": "full"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/quoted_line"
+          }
+        },
+        "totals": {
+          "$ref": "common.schema.json#/$defs/money_totals"
+        },
+        "collect_amount_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "customer_name": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delivery_address": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "order_id",
+        "order_number",
+        "state",
+        "payment_state",
+        "order_type",
+        "placed_at",
+        "status_history",
+        "view",
+        "lines",
+        "totals",
+        "collect_amount_paise"
+      ],
+      "title": "full view (customer own / owner / manager / cashier)"
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "order_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "order_number": {
+          "type": "string",
+          "minLength": 1
+        },
+        "state": {
+          "$ref": "common.schema.json#/$defs/order_state"
+        },
+        "order_type": {
+          "$ref": "common.schema.json#/$defs/order_type"
+        },
+        "placed_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "scheduled_for": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "eta_minutes": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status_history": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "state": {
+                "$ref": "common.schema.json#/$defs/order_state"
+              },
+              "at": {
+                "$ref": "common.schema.json#/$defs/timestamp"
+              }
+            },
+            "required": [
+              "state",
+              "at"
+            ]
+          }
+        },
+        "view": {
+          "const": "chef"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "variant_name": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "qty": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "note": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "qty"
+            ]
+          }
+        }
+      },
+      "required": [
+        "order_id",
+        "order_number",
+        "state",
+        "order_type",
+        "placed_at",
+        "status_history",
+        "view",
+        "items"
+      ],
+      "title": "chef view (price-free by schema)"
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "order_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "order_number": {
+          "type": "string",
+          "minLength": 1
+        },
+        "state": {
+          "$ref": "common.schema.json#/$defs/order_state"
+        },
+        "payment_state": {
+          "$ref": "common.schema.json#/$defs/payment_state"
+        },
+        "order_type": {
+          "$ref": "common.schema.json#/$defs/order_type"
+        },
+        "placed_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "scheduled_for": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "eta_minutes": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status_history": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "state": {
+                "$ref": "common.schema.json#/$defs/order_state"
+              },
+              "at": {
+                "$ref": "common.schema.json#/$defs/timestamp"
+              }
+            },
+            "required": [
+              "state",
+              "at"
+            ]
+          }
+        },
+        "view": {
+          "const": "delivery"
+        },
+        "delivery_address": {
+          "type": "string",
+          "minLength": 1
+        },
+        "customer_phone": {
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/phone_e164"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "items_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "collect_amount_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        }
+      },
+      "required": [
+        "order_id",
+        "order_number",
+        "state",
+        "payment_state",
+        "order_type",
+        "placed_at",
+        "status_history",
+        "view",
+        "delivery_address",
+        "items_count",
+        "collect_amount_paise"
+      ],
+      "title": "delivery view (address + collect only)"
+    }
+  ]
+}

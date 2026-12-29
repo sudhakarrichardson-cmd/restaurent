@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/get_tenant_config.request.schema.json",
+  "title": "get_tenant_config — request",
+  "description": "Authenticated role-filtered config bundle / config_version check (design 4.5.7). Demo session gets demo tenant whitelist view. Staff view contains NO cost, margin, GSTIN or printer-host fields. Suspended subscription returns status+banner, not business data.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "known_config_version": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "description": "If equal to current, server may return not_modified=true with empty bundle fields."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "branch_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "description": "Checked against token membership; mismatch = TENANT_MISMATCH. Never trusted as source of tenancy."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}

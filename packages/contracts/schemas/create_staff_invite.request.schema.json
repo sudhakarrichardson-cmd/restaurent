@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/create_staff_invite.request.schema.json",
+  "title": "create_staff_invite — request",
+  "description": "Owner (manager only for cashier/chef/delivery, server-enforced) create a single-use staff invite code bound to role + branch + invited phone. invite_role can never be owner. Default expiry 72h.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "idempotency_key": {
+      "$ref": "common.schema.json#/$defs/idempotency_key"
+    },
+    "invite_role": {
+      "type": "string",
+      "enum": [
+        "manager",
+        "cashier",
+        "chef",
+        "delivery"
+      ]
+    },
+    "branch_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "invited_phone": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/phone_e164"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "expires_in_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 72
+    }
+  },
+  "required": [
+    "idempotency_key",
+    "invite_role",
+    "branch_id"
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/get_available_slots.request.schema.json",
+  "title": "get_available_slots — request",
+  "description": "Defaults: 30-min slots, advance 3 days, cut-off 60 min, capacity 20 orders/slot, kitchen lead 30 min. Capacity counts only, no other-customer detail. Demo read allowed (demo tenant).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "branch_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "date": {
+      "$ref": "common.schema.json#/$defs/business_date"
+    },
+    "order_type": {
+      "$ref": "common.schema.json#/$defs/order_type"
+    },
+    "session": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/session_name"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "date",
+    "order_type"
+  ]
+}

@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/get_available_slots.response.schema.json",
+  "title": "get_available_slots — response data",
+  "description": "Defaults: 30-min slots, advance 3 days, cut-off 60 min, capacity 20 orders/slot, kitchen lead 30 min. Capacity counts only, no other-customer detail. Demo read allowed (demo tenant). This schema describes envelope.data.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "date": {
+      "$ref": "common.schema.json#/$defs/business_date"
+    },
+    "timezone": {
+      "type": "string",
+      "minLength": 1
+    },
+    "branch_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "closed_reason": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "blackout",
+            "beyond_advance_window",
+            "branch_closed",
+            "session_closed"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "slots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "slot_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "start_at": {
+            "$ref": "common.schema.json#/$defs/timestamp"
+          },
+          "end_at": {
+            "$ref": "common.schema.json#/$defs/timestamp"
+          },
+          "session": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/session_name"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "capacity_orders": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "booked_orders": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "remaining_orders": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "bookable": {
+            "type": "boolean"
+          },
+          "unavailable_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "full",
+                  "cutoff_passed",
+                  "blackout",
+                  "session_closed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "slot_id",
+          "start_at",
+          "end_at",
+          "capacity_orders",
+          "booked_orders",
+          "remaining_orders",
+          "bookable"
+        ]
+      }
+    }
+  },
+  "required": [
+    "date",
+    "timezone",
+    "branch_id",
+    "slots"
+  ]
+}

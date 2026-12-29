@@ -1,0 +1,411 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/common.schema.json",
+  "title": "Common definitions",
+  "description": "Shared $defs for contract v1. Money is integer paise; GST rates are basis points; timestamps are UTC ISO-8601.",
+  "$defs": {
+    "paise": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Integer paise (Rs1 = 100)."
+    },
+    "signed_paise": {
+      "type": "integer",
+      "description": "Integer paise, may be negative (e.g. refund/credit-note totals shown signed)."
+    },
+    "gst_rate_bp": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10000,
+      "description": "GST rate in basis points: 500 = 5.00%."
+    },
+    "uuid": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+      "description": "UUID (idempotency keys, request ids)."
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 200,
+      "description": "Client-generated key; required on every write. Retained >=90 days with in-flight lock."
+    },
+    "timestamp": {
+      "type": "string",
+      "minLength": 1,
+      "format": "date-time",
+      "description": "UTC ISO-8601 instant. Display in tenant timezone."
+    },
+    "business_date": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "Tenant-local calendar date YYYY-MM-DD."
+    },
+    "phone_e164": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^\\+[1-9]\\d{7,14}$",
+      "description": "E.164 phone, normalised server-side."
+    },
+    "currency": {
+      "type": "string",
+      "enum": [
+        "INR"
+      ]
+    },
+    "role": {
+      "type": "string",
+      "enum": [
+        "owner",
+        "manager",
+        "cashier",
+        "chef",
+        "delivery",
+        "customer",
+        "system"
+      ]
+    },
+    "session_name": {
+      "type": "string",
+      "enum": [
+        "breakfast",
+        "lunch",
+        "snacks",
+        "dinner"
+      ]
+    },
+    "order_type": {
+      "type": "string",
+      "enum": [
+        "delivery",
+        "takeaway"
+      ]
+    },
+    "channel": {
+      "type": "string",
+      "enum": [
+        "web",
+        "whatsapp",
+        "telegram",
+        "counter",
+        "phone",
+        "android_app"
+      ]
+    },
+    "order_state": {
+      "type": "string",
+      "enum": [
+        "placed",
+        "scheduled_pending_acceptance",
+        "scheduled",
+        "accepted",
+        "preparing",
+        "ready",
+        "out_for_delivery",
+        "delivery_failed",
+        "returned",
+        "delivered",
+        "picked_up",
+        "rejected",
+        "cancelled",
+        "void",
+        "no_show"
+      ]
+    },
+    "payment_state": {
+      "type": "string",
+      "enum": [
+        "unpaid",
+        "payment_pending",
+        "partially_paid",
+        "paid",
+        "refund_pending",
+        "partially_refunded",
+        "refunded",
+        "refund_failed",
+        "void"
+      ]
+    },
+    "payment_method": {
+      "type": "string",
+      "enum": [
+        "cash",
+        "upi",
+        "online"
+      ]
+    },
+    "error_code": {
+      "type": "string",
+      "enum": [
+        "VALIDATION_ERROR",
+        "UNAUTHENTICATED",
+        "FORBIDDEN_SCOPE",
+        "TENANT_MISMATCH",
+        "MODULE_DISABLED",
+        "NOT_FOUND",
+        "STATE_CONFLICT",
+        "OUT_OF_STOCK",
+        "OUTSIDE_DELIVERY_AREA",
+        "MIN_ORDER_NOT_MET",
+        "SESSION_CLOSED",
+        "SLOT_FULL",
+        "SLOT_CLOSED",
+        "PRICE_CHANGED",
+        "PRINTER_UNAVAILABLE",
+        "PAYMENT_FAILED",
+        "UPSTREAM_UNAVAILABLE",
+        "RATE_LIMITED",
+        "ACTIVATION_CODE_INVALID",
+        "ACTIVATION_CODE_EXPIRED",
+        "ACTIVATION_CODE_USED",
+        "ACTIVATION_CODE_REVOKED",
+        "DEVICE_REVOKED",
+        "SUBSCRIPTION_SUSPENDED",
+        "IDEMPOTENCY_CONFLICT",
+        "IDEMPOTENCY_IN_PROGRESS",
+        "CONFIRMATION_REQUIRED",
+        "CONFIRMATION_EXPIRED",
+        "CONFIRMATION_MISMATCH",
+        "DISCOUNT_EXCEEDS_SUBTOTAL",
+        "DISCOUNT_CAP_EXCEEDED",
+        "REFUND_EXCEEDS_PAID",
+        "REFUND_EXCEEDS_LINE",
+        "OTP_REQUIRED",
+        "OTP_INVALID",
+        "INTERNAL"
+      ]
+    },
+    "confirmation_token": {
+      "type": "string",
+      "minLength": 16,
+      "description": "Single-use token from propose step, bound to actor+tool+payload hash, 5 min expiry. See README."
+    },
+    "cart_line_input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "item_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "variant_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "addon_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "default": []
+        },
+        "qty": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "item_id",
+        "qty"
+      ]
+    },
+    "quoted_line": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "item_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "variant_name": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "qty": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "unit_price_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "gst_rate_bp": {
+          "$ref": "common.schema.json#/$defs/gst_rate_bp"
+        },
+        "hsn_sac": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "line_gross_before_discount_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "discount_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "taxable_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "tax_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "cgst_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "sgst_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "igst_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "line_total_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        }
+      },
+      "required": [
+        "item_id",
+        "name",
+        "qty",
+        "unit_price_paise",
+        "gst_rate_bp",
+        "line_gross_before_discount_paise",
+        "discount_paise",
+        "taxable_paise",
+        "tax_paise",
+        "cgst_paise",
+        "sgst_paise",
+        "igst_paise",
+        "line_total_paise"
+      ]
+    },
+    "money_totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "currency": {
+          "$ref": "common.schema.json#/$defs/currency"
+        },
+        "subtotal_before_discount_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "discount_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "merchandise_total_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "delivery_total_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "taxable_total_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "tax_total_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "cgst_total_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "sgst_total_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "igst_total_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "grand_total_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        }
+      },
+      "required": [
+        "currency",
+        "subtotal_before_discount_paise",
+        "discount_paise",
+        "merchandise_total_paise",
+        "delivery_total_paise",
+        "taxable_total_paise",
+        "tax_total_paise",
+        "cgst_total_paise",
+        "sgst_total_paise",
+        "igst_total_paise",
+        "grand_total_paise"
+      ]
+    }
+  }
+}

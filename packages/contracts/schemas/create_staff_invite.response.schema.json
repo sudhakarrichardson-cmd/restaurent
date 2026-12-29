@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/create_staff_invite.response.schema.json",
+  "title": "create_staff_invite — response data",
+  "description": "Invite created. code_once is the plaintext code shown exactly once to the issuer (QR encodes the same); it is stored only as HMAC+prefix server-side and must never be logged or sent to agents. This schema describes envelope.data.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "invite_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "code_type": {
+      "type": "string",
+      "enum": [
+        "staff_invite"
+      ]
+    },
+    "invite_role": {
+      "type": "string",
+      "enum": [
+        "manager",
+        "cashier",
+        "chef",
+        "delivery"
+      ]
+    },
+    "branch_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "code_once": {
+      "type": "string",
+      "minLength": 1
+    },
+    "expires_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
+  },
+  "required": [
+    "invite_id",
+    "code_type",
+    "invite_role",
+    "branch_id",
+    "code_once",
+    "expires_at"
+  ]
+}

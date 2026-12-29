@@ -1,0 +1,903 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/config.schema.json",
+  "title": "Tenant configuration v1",
+  "description": "Validated config data (design 4.2), money in paise. Secrets and activation codes are NEVER in config. Invalid combos (GST on without branch GSTIN, session end<=start, delivery on without bands) are rejected at save with VALIDATION_ERROR; cross-field rules marked in descriptions are enforced server-side beyond JSON Schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "tenant": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tenant_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "country": {
+          "type": "string",
+          "enum": [
+            "IN"
+          ]
+        },
+        "currency": {
+          "$ref": "common.schema.json#/$defs/currency"
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1
+        },
+        "default_language": {
+          "type": "string",
+          "enum": [
+            "te",
+            "en"
+          ]
+        },
+        "languages_enabled": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "te",
+              "en"
+            ]
+          },
+          "minItems": 1
+        },
+        "voice_ordering_enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tenant_id",
+        "display_name",
+        "country",
+        "currency",
+        "timezone",
+        "default_language",
+        "languages_enabled",
+        "voice_ordering_enabled"
+      ]
+    },
+    "branding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "logo_url": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "primary_color": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "web_slug": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        },
+        "custom_domain": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "primary_color",
+        "web_slug"
+      ]
+    },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tier": {
+          "type": "string",
+          "enum": [
+            "basic",
+            "standard",
+            "premium"
+          ]
+        },
+        "trial": {
+          "type": "boolean"
+        },
+        "addons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "tier",
+        "trial",
+        "addons"
+      ]
+    },
+    "connectivity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "both",
+            "online_only",
+            "offline"
+          ]
+        }
+      },
+      "required": [
+        "mode"
+      ]
+    },
+    "channels": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "whatsapp": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "shared_plotfarms",
+                "own_number",
+                "both"
+              ]
+            },
+            "own_number": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "shared_number_routing_code": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "mode"
+          ]
+        },
+        "telegram": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "routing_code": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "enabled"
+          ]
+        },
+        "web_ordering": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "guest_browse": {
+              "const": true
+            },
+            "customer_otp_login": {
+              "const": true,
+              "description": "Locked: browse as guest, OTP to order."
+            }
+          },
+          "required": [
+            "enabled",
+            "guest_browse",
+            "customer_otp_login"
+          ]
+        }
+      },
+      "required": [
+        "whatsapp",
+        "telegram",
+        "web_ordering"
+      ]
+    },
+    "branches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state_code": {
+            "type": "string",
+            "minLength": 1,
+            "description": "GST state code of the branch, e.g. 37 for Andhra Pradesh. Drives CGST/SGST vs IGST."
+          },
+          "gst": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "scheme": {
+                "type": "string",
+                "enum": [
+                  "regular",
+                  "composition"
+                ]
+              },
+              "gstin": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$",
+                    "description": "Per-branch GSTIN. Required (server-checked) when gst.enabled."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "prices_include_tax": {
+                "type": "boolean"
+              },
+              "delivery_rate_bp": {
+                "$ref": "common.schema.json#/$defs/gst_rate_bp"
+              },
+              "invoice_series_prefix": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "enabled",
+              "scheme",
+              "gstin",
+              "prices_include_tax",
+              "delivery_rate_bp"
+            ]
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "$ref": "common.schema.json#/$defs/session_name"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "days": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "mon",
+                      "tue",
+                      "wed",
+                      "thu",
+                      "fri",
+                      "sat",
+                      "sun"
+                    ]
+                  }
+                },
+                "start": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^\\d{2}:\\d{2}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "end": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^\\d{2}:\\d{2}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "enabled",
+                "days"
+              ]
+            },
+            "minItems": 1
+          },
+          "order_types": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "home_delivery": {
+                "type": "boolean"
+              },
+              "takeaway": {
+                "type": "boolean"
+              },
+              "dine_in": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "home_delivery",
+              "takeaway",
+              "dine_in"
+            ]
+          },
+          "delivery": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "radius_km": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "minimum_order_paise": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Integer paise (Rs1 = 100)."
+              },
+              "free_above_paise": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Integer paise (Rs1 = 100)."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "bands": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "max_distance_km": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "charge_paise": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Integer paise (Rs1 = 100)."
+                    }
+                  },
+                  "required": [
+                    "max_distance_km",
+                    "charge_paise"
+                  ]
+                },
+                "minItems": 1
+              },
+              "outside_area_message_key": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "radius_km",
+              "minimum_order_paise",
+              "free_above_paise",
+              "bands",
+              "outside_area_message_key"
+            ]
+          },
+          "order_acceptance": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "staff",
+                  "auto"
+                ]
+              },
+              "accept_time_limit_minutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 60
+              },
+              "on_timeout": {
+                "type": "string",
+                "enum": [
+                  "escalate_to_owner",
+                  "auto_reject"
+                ]
+              }
+            },
+            "required": [
+              "mode",
+              "accept_time_limit_minutes",
+              "on_timeout"
+            ]
+          },
+          "cancellation": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "free_cancel_window_minutes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "scheduled_free_cancel_until_minutes_before_slot": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "after_kitchen_start": {
+                "const": "owner_approval_for_refund"
+              }
+            },
+            "required": [
+              "free_cancel_window_minutes",
+              "scheduled_free_cancel_until_minutes_before_slot",
+              "after_kitchen_start"
+            ]
+          },
+          "scheduled_orders": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "slot_duration_minutes": {
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 240,
+                "default": 30
+              },
+              "advance_window_days": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 30,
+                "default": 3
+              },
+              "cutoff_minutes_before_slot": {
+                "type": "integer",
+                "minimum": 0,
+                "default": 60
+              },
+              "max_orders_per_slot": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 20
+              },
+              "kitchen_release_lead_minutes": {
+                "type": "integer",
+                "minimum": 0,
+                "default": 30
+              },
+              "accept_at_booking": {
+                "const": true,
+                "description": "Locked default: staff/auto acceptance at booking; kitchen release at prep_start."
+              },
+              "price_at_booking_honoured": {
+                "const": true,
+                "description": "Locked: snapshot prices honoured at slot and on reschedule."
+              },
+              "session_wise_availability": {
+                "type": "boolean"
+              },
+              "blackout_dates": {
+                "type": "array",
+                "items": {
+                  "$ref": "common.schema.json#/$defs/business_date"
+                }
+              },
+              "payment_timing": {
+                "type": "string",
+                "enum": [
+                  "pay_now",
+                  "on_delivery_pickup",
+                  "either"
+                ]
+              }
+            },
+            "required": [
+              "enabled",
+              "slot_duration_minutes",
+              "advance_window_days",
+              "cutoff_minutes_before_slot",
+              "max_orders_per_slot",
+              "kitchen_release_lead_minutes",
+              "accept_at_booking",
+              "price_at_booking_honoured",
+              "session_wise_availability",
+              "blackout_dates",
+              "payment_timing"
+            ]
+          },
+          "printers": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kitchen_kot": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "transport": {
+                    "type": "string",
+                    "enum": [
+                      "bluetooth",
+                      "usb",
+                      "wifi_lan"
+                    ]
+                  },
+                  "paper_mm": {
+                    "type": "integer",
+                    "enum": [
+                      58,
+                      80
+                    ]
+                  },
+                  "prices_on_kot": {
+                    "const": false
+                  }
+                },
+                "required": [
+                  "transport",
+                  "paper_mm",
+                  "prices_on_kot"
+                ]
+              },
+              "counter_bill": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "transport": {
+                    "type": "string",
+                    "enum": [
+                      "bluetooth",
+                      "usb",
+                      "wifi_lan"
+                    ]
+                  },
+                  "paper_mm": {
+                    "type": "integer",
+                    "enum": [
+                      58,
+                      80
+                    ]
+                  }
+                },
+                "required": [
+                  "transport",
+                  "paper_mm"
+                ]
+              }
+            },
+            "required": [
+              "kitchen_kot",
+              "counter_bill"
+            ]
+          }
+        },
+        "required": [
+          "branch_id",
+          "name",
+          "state_code",
+          "gst",
+          "sessions",
+          "order_types",
+          "delivery",
+          "order_acceptance",
+          "cancellation",
+          "scheduled_orders",
+          "printers"
+        ]
+      },
+      "minItems": 1
+    },
+    "payments": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cash_on_delivery": {
+          "type": "boolean"
+        },
+        "upi_on_delivery": {
+          "type": "boolean"
+        },
+        "online_payment": {
+          "type": "boolean"
+        },
+        "discount_policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "manager_max_percent_bp": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000,
+              "default": 1000
+            },
+            "manager_max_paise": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Integer paise (Rs1 = 100)."
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "owner_max_percent_bp": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000,
+              "default": 10000
+            }
+          },
+          "required": [
+            "manager_max_percent_bp",
+            "manager_max_paise",
+            "owner_max_percent_bp"
+          ]
+        }
+      },
+      "required": [
+        "cash_on_delivery",
+        "upi_on_delivery",
+        "online_payment",
+        "discount_policy"
+      ]
+    },
+    "modules": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "inventory": {
+          "type": "boolean"
+        },
+        "purchase_orders": {
+          "type": "boolean"
+        },
+        "employee_management": {
+          "type": "boolean"
+        },
+        "table_reservations": {
+          "type": "boolean"
+        },
+        "dine_in": {
+          "type": "boolean"
+        },
+        "coupons_loyalty": {
+          "type": "boolean"
+        },
+        "recipe_bom_food_cost": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "inventory",
+        "purchase_orders",
+        "employee_management",
+        "table_reservations",
+        "dine_in",
+        "coupons_loyalty",
+        "recipe_bom_food_cost"
+      ]
+    },
+    "roles": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "manager",
+              "cashier",
+              "chef",
+              "delivery"
+            ]
+          },
+          "minItems": 1
+        },
+        "bought_price_visible_to": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "owner"
+            ]
+          },
+          "description": "Owner-admin only, enforced server-side; schema cannot widen this."
+        },
+        "kot_prices_visible_to": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "maxItems": 0,
+          "description": "Nobody: KOT is price-free."
+        }
+      },
+      "required": [
+        "enabled",
+        "bought_price_visible_to",
+        "kot_prices_visible_to"
+      ]
+    },
+    "activation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code_entry_enabled": {
+          "type": "boolean"
+        },
+        "qr_scan_enabled": {
+          "type": "boolean"
+        },
+        "require_otp_after_code": {
+          "const": true
+        },
+        "owner_code_expiry_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30
+        },
+        "staff_invite_expiry_hours": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 720
+        },
+        "allow_restaurant_code_reuse": {
+          "type": "boolean"
+        },
+        "demo_mode": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code_entry_enabled",
+        "qr_scan_enabled",
+        "require_otp_after_code",
+        "owner_code_expiry_days",
+        "staff_invite_expiry_hours",
+        "allow_restaurant_code_reuse",
+        "demo_mode"
+      ]
+    },
+    "ai_agent": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "boolean"
+      },
+      "description": "Per-agent on/off switches (design 10A.0). human_handover cannot be disabled server-side."
+    }
+  },
+  "required": [
+    "schema_version",
+    "tenant",
+    "branding",
+    "plan",
+    "connectivity",
+    "channels",
+    "branches",
+    "payments",
+    "modules",
+    "roles",
+    "activation"
+  ]
+}

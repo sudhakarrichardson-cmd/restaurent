@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/cart_quote.response.schema.json",
+  "title": "cart_quote — response data",
+  "description": "Server price truth. Quote valid 10 minutes. Discount fields accepted only from owner/manager sessions (server-enforced; schema carries them for counter orders). This schema describes envelope.data.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "quote_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "quote_expires_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "branch_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "order_type": {
+      "$ref": "common.schema.json#/$defs/order_type"
+    },
+    "lines": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/quoted_line"
+      },
+      "minItems": 1
+    },
+    "delivery": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "charge_paise": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Integer paise (Rs1 = 100)."
+            },
+            "list_charge_paise": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Integer paise (Rs1 = 100)."
+            },
+            "free_delivery_applied": {
+              "type": "boolean"
+            },
+            "distance_km": {
+              "type": "number",
+              "minimum": 0
+            },
+            "gst_rate_bp": {
+              "$ref": "common.schema.json#/$defs/gst_rate_bp"
+            },
+            "taxable_paise": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Integer paise (Rs1 = 100)."
+            },
+            "tax_paise": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Integer paise (Rs1 = 100)."
+            },
+            "cgst_paise": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Integer paise (Rs1 = 100)."
+            },
+            "sgst_paise": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Integer paise (Rs1 = 100)."
+            },
+            "igst_paise": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Integer paise (Rs1 = 100)."
+            },
+            "total_paise": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Integer paise (Rs1 = 100)."
+            }
+          },
+          "required": [
+            "charge_paise",
+            "list_charge_paise",
+            "free_delivery_applied",
+            "distance_km",
+            "gst_rate_bp",
+            "taxable_paise",
+            "tax_paise",
+            "cgst_paise",
+            "sgst_paise",
+            "igst_paise",
+            "total_paise"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "totals": {
+      "$ref": "common.schema.json#/$defs/money_totals"
+    },
+    "gst_enabled": {
+      "type": "boolean"
+    },
+    "prices_include_tax": {
+      "type": "boolean"
+    },
+    "supply_type": {
+      "type": "string",
+      "enum": [
+        "intra_state",
+        "inter_state"
+      ]
+    },
+    "eta_minutes": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "schedule": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "slot_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "scheduled_for": {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            }
+          },
+          "required": [
+            "slot_id",
+            "scheduled_for"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "free_delivery_gap_paise": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "quote_id",
+    "quote_expires_at",
+    "branch_id",
+    "order_type",
+    "lines",
+    "totals",
+    "gst_enabled",
+    "prices_include_tax",
+    "supply_type"
+  ]
+}

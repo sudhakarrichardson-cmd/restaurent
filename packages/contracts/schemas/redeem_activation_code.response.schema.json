@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/redeem_activation_code.response.schema.json",
+  "title": "redeem_activation_code — response data",
+  "description": "PRE-AUTH (only pre-auth tool). Tenant derived server-side from code record, never client-supplied. Rate-limited + lockout, audit-logged, never callable by Skills/agents. Restaurant/demo codes reusable; owner/staff single-use, consumed on OTP binding. This schema describes envelope.data.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "code_type": {
+      "type": "string",
+      "enum": [
+        "owner",
+        "staff",
+        "restaurant",
+        "demo"
+      ]
+    },
+    "bundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tenant_display_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "branding": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "logo_url": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "primary_color": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "web_slug": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "primary_color",
+            "web_slug"
+          ]
+        },
+        "default_language": {
+          "type": "string",
+          "enum": [
+            "te",
+            "en"
+          ]
+        },
+        "languages_enabled": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "te",
+              "en"
+            ]
+          },
+          "minItems": 1
+        },
+        "currency": {
+          "$ref": "common.schema.json#/$defs/currency"
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1
+        },
+        "modules_enabled": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "config_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "demo_mode": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tenant_display_name",
+        "branding",
+        "default_language",
+        "languages_enabled",
+        "currency",
+        "timezone",
+        "modules_enabled",
+        "config_version",
+        "demo_mode"
+      ],
+      "description": "Pre-auth whitelist ONLY: no GSTIN, printer host/device, staff, routing secrets, orders, customers, stock, reports or cost data (design 4.5.2)."
+    },
+    "pending_activation_token": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "description": "Short-lived, bound to code+device; accepted by no tool except OTP binding. Null for demo."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "demo_session_token": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "description": "Demo only: read-only demo:read session, demo tenant only, allow-listed reads."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "expires_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "next_step": {
+      "type": "string",
+      "enum": [
+        "otp_login",
+        "demo_browse"
+      ]
+    },
+    "staff_role_preview": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "manager",
+            "cashier",
+            "chef",
+            "delivery"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "branch_name_preview": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "code_type",
+    "bundle",
+    "expires_at",
+    "next_step"
+  ]
+}

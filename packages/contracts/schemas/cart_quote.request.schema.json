@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/cart_quote.request.schema.json",
+  "title": "cart_quote — request",
+  "description": "Server price truth. Quote valid 10 minutes. Discount fields accepted only from owner/manager sessions (server-enforced; schema carries them for counter orders).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "branch_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "order_type": {
+      "$ref": "common.schema.json#/$defs/order_type"
+    },
+    "lines": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/cart_line_input"
+      },
+      "minItems": 1,
+      "maxItems": 100
+    },
+    "address": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "address_text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "landmark": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "latitude": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": -90,
+                  "maximum": 90
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "longitude": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "saved_address_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "address_text"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "schedule": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "slot_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "scheduled_for": {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            }
+          },
+          "required": [
+            "slot_id",
+            "scheduled_for"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "discount": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "amount_paise": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Integer paise (Rs1 = 100)."
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "percent_bp": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Mandatory when discount present (audit). Exactly one of amount_paise/percent_bp."
+            }
+          },
+          "required": [
+            "reason"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "order_type",
+    "lines"
+  ]
+}

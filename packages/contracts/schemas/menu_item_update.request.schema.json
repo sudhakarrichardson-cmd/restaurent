@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/menu_item_update.request.schema.json",
+  "title": "menu_item_update — request",
+  "description": "Owner/manager update menu item fields (patch: omitted = unchanged). Selling price only; no cost fields exist. Price change is sensitive: agent-initiated calls need confirmation token. Price-at-booking snapshot on existing orders is never rewritten.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "item_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "idempotency_key": {
+      "$ref": "common.schema.json#/$defs/idempotency_key"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "veg": {
+      "type": "boolean"
+    },
+    "price_paise": {
+      "$ref": "common.schema.json#/$defs/paise"
+    },
+    "gst_rate_bp": {
+      "$ref": "common.schema.json#/$defs/gst_rate_bp"
+    },
+    "hsn_sac": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "category_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/session_name"
+      }
+    },
+    "archived": {
+      "type": "boolean"
+    },
+    "confirmation_token": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/confirmation_token"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "item_id",
+    "idempotency_key"
+  ]
+}

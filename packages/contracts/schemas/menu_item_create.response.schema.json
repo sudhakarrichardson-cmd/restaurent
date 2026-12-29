@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/menu_item_create.response.schema.json",
+  "title": "menu_item_create — response data",
+  "description": "Created item summary (selling price only, cost-free). This schema describes envelope.data.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "item_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "price_paise": {
+      "$ref": "common.schema.json#/$defs/paise"
+    },
+    "gst_rate_bp": {
+      "$ref": "common.schema.json#/$defs/gst_rate_bp"
+    },
+    "available": {
+      "type": "boolean"
+    },
+    "config_version": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "required": [
+    "item_id",
+    "name",
+    "price_paise",
+    "gst_rate_bp",
+    "available",
+    "config_version"
+  ]
+}

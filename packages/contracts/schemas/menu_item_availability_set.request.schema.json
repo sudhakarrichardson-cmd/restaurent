@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/menu_item_availability_set.request.schema.json",
+  "title": "menu_item_availability_set — request",
+  "description": "Owner/manager/cashier/chef sold-out toggle. Chef may toggle availability only; price/name edits are menu_item_update (owner/manager).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "item_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "idempotency_key": {
+      "$ref": "common.schema.json#/$defs/idempotency_key"
+    },
+    "available": {
+      "type": "boolean"
+    },
+    "branch_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "item_id",
+    "idempotency_key",
+    "available"
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/order_assign_delivery.response.schema.json",
+  "title": "order_assign_delivery — response data",
+  "description": "Assignment summary. No customer name/address/price fields. This schema describes envelope.data.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "order_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "state": {
+      "$ref": "common.schema.json#/$defs/order_state"
+    },
+    "assigned_delivery_membership_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "assigned_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
+  },
+  "required": [
+    "order_id",
+    "state",
+    "assigned_delivery_membership_id",
+    "assigned_at"
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/daily_sales.request.schema.json",
+  "title": "daily_sales — request",
+  "description": "OWNER-ONLY in slice contract (design report_sales also had manager/cashier variants; those need separate staff schemas with cost fields absent — never reuse this schema for staff). Cost/margin fields appear only here.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "branch_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "description": "Null = all branches consolidated (owner)."
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "business_date": {
+      "$ref": "common.schema.json#/$defs/business_date"
+    }
+  },
+  "required": [
+    "business_date"
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/order_cancel_request.request.schema.json",
+  "title": "order_cancel_request — request",
+  "description": "Customer (inside free-cancel window) or staff cancel request. After kitchen start the request parks as pending_owner_approval unless the caller is the owner or carries a confirmation_token from the owner-approval flow.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "order_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "idempotency_key": {
+      "$ref": "common.schema.json#/$defs/idempotency_key"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "confirmation_token": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/confirmation_token"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "branch_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "order_id",
+    "idempotency_key"
+  ]
+}

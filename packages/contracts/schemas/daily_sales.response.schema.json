@@ -1,0 +1,257 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/daily_sales.response.schema.json",
+  "title": "daily_sales — response data",
+  "description": "OWNER-ONLY in slice contract (design report_sales also had manager/cashier variants; those need separate staff schemas with cost fields absent — never reuse this schema for staff). Cost/margin fields appear only here. This schema describes envelope.data.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "business_date": {
+      "$ref": "common.schema.json#/$defs/business_date"
+    },
+    "branch_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "currency": {
+      "$ref": "common.schema.json#/$defs/currency"
+    },
+    "orders_total": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "orders_delivered": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "orders_cancelled": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "orders_rejected": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "gross_sales_paise": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Integer paise (Rs1 = 100)."
+    },
+    "discount_total_paise": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Integer paise (Rs1 = 100)."
+    },
+    "taxable_total_paise": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Integer paise (Rs1 = 100)."
+    },
+    "cgst_total_paise": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Integer paise (Rs1 = 100)."
+    },
+    "sgst_total_paise": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Integer paise (Rs1 = 100)."
+    },
+    "igst_total_paise": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Integer paise (Rs1 = 100)."
+    },
+    "delivery_charges_paise": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Integer paise (Rs1 = 100)."
+    },
+    "refunds_total_paise": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Integer paise (Rs1 = 100)."
+    },
+    "net_sales_paise": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Integer paise (Rs1 = 100)."
+    },
+    "collections": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cash_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "upi_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "online_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        },
+        "outstanding_cod_paise": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Integer paise (Rs1 = 100)."
+        }
+      },
+      "required": [
+        "cash_paise",
+        "upi_paise",
+        "online_paise",
+        "outstanding_cod_paise"
+      ]
+    },
+    "by_channel": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "$ref": "common.schema.json#/$defs/channel"
+          },
+          "orders": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "net_sales_paise": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Integer paise (Rs1 = 100)."
+          }
+        },
+        "required": [
+          "channel",
+          "orders",
+          "net_sales_paise"
+        ]
+      }
+    },
+    "by_session": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "$ref": "common.schema.json#/$defs/session_name"
+          },
+          "orders": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "net_sales_paise": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Integer paise (Rs1 = 100)."
+          }
+        },
+        "required": [
+          "session",
+          "orders",
+          "net_sales_paise"
+        ]
+      }
+    },
+    "top_items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "qty": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "net_sales_paise": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Integer paise (Rs1 = 100)."
+          }
+        },
+        "required": [
+          "item_id",
+          "name",
+          "qty",
+          "net_sales_paise"
+        ]
+      }
+    },
+    "cost": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "food_cost_paise": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Integer paise (Rs1 = 100)."
+            },
+            "gross_margin_paise": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Integer paise (Rs1 = 100)."
+            },
+            "note": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Owner-admin only. Phase-2 BOM may be null until recipe costing is on."
+            }
+          },
+          "required": [
+            "food_cost_paise",
+            "gross_margin_paise"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "business_date",
+    "currency",
+    "orders_total",
+    "orders_delivered",
+    "orders_cancelled",
+    "orders_rejected",
+    "gross_sales_paise",
+    "discount_total_paise",
+    "taxable_total_paise",
+    "cgst_total_paise",
+    "sgst_total_paise",
+    "igst_total_paise",
+    "delivery_charges_paise",
+    "refunds_total_paise",
+    "net_sales_paise",
+    "collections",
+    "by_channel",
+    "by_session",
+    "top_items"
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/redeem_activation_code.request.schema.json",
+  "title": "redeem_activation_code — request",
+  "description": "PRE-AUTH (only pre-auth tool). Tenant derived server-side from code record, never client-supplied. Rate-limited + lockout, audit-logged, never callable by Skills/agents. Restaurant/demo codes reusable; owner/staff single-use, consumed on OTP binding.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "code": {
+      "type": "string",
+      "minLength": 12,
+      "maxLength": 19,
+      "pattern": "^[23456789ABCDEFGHJKMNPQRSTVWXYZ]{4}(-?[23456789ABCDEFGHJKMNPQRSTVWXYZ]{4}){2,3}$",
+      "description": "Activation/invite/restaurant/demo code as typed or from QR: 30-symbol no-lookalike alphabet (excludes 0/O, 1/I/L, U), groups of 4, last char checksum (security ADR section 9). Normalised server-side (hyphens stripped, upper-case). Never logged."
+    },
+    "device_installation_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Stable per-install id binding the pending activation to this device."
+    },
+    "idempotency_key": {
+      "$ref": "common.schema.json#/$defs/idempotency_key"
+    },
+    "platform": {
+      "type": "string",
+      "enum": [
+        "android",
+        "web",
+        "ios"
+      ]
+    },
+    "app_version": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "code",
+    "device_installation_id",
+    "idempotency_key",
+    "platform"
+  ]
+}

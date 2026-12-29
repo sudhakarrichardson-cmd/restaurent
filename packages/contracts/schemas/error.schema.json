@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/error.schema.json",
+  "title": "Error object",
+  "description": "Typed error. details is a closed set of named fields (additionalProperties:false): no free-form echo, so cost/margin/other-customer data cannot ride in an error payload. Server must still role-filter values (e.g. fresh_quote selling prices only).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "code": {
+      "$ref": "common.schema.json#/$defs/error_code"
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Plain-language message safe to show the caller."
+    },
+    "retryable": {
+      "type": "boolean"
+    },
+    "details": {
+      "type": "object",
+      "description": "Machine-readable context from the closed field set below. STATE_CONFLICT -> current_state; SLOT_FULL -> nearest_slots; PRICE_CHANGED -> fresh_quote (selling-price summary only); MIN_ORDER_NOT_MET -> minimum/merchandise paise; OUTSIDE_DELIVERY_AREA -> radius_km; validation -> field (safe field name only, never the rejected value if sensitive).",
+      "additionalProperties": false,
+      "properties": {
+        "current_state": {
+          "$ref": "common.schema.json#/$defs/order_state"
+        },
+        "field": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.]*$",
+          "maxLength": 80
+        },
+        "nearest_slots": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "slot_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "start_at": {
+                "$ref": "common.schema.json#/$defs/timestamp"
+              }
+            },
+            "required": [
+              "slot_id",
+              "start_at"
+            ]
+          }
+        },
+        "fresh_quote": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "quote_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "grand_total_paise": {
+              "$ref": "common.schema.json#/$defs/paise"
+            },
+            "quote_expires_at": {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            }
+          },
+          "required": [
+            "quote_id",
+            "grand_total_paise",
+            "quote_expires_at"
+          ]
+        },
+        "minimum_order_paise": {
+          "$ref": "common.schema.json#/$defs/paise"
+        },
+        "merchandise_total_paise": {
+          "$ref": "common.schema.json#/$defs/paise"
+        },
+        "radius_km": {
+          "type": "number",
+          "minimum": 0
+        },
+        "retry_after_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400
+        }
+      }
+    }
+  },
+  "required": [
+    "code",
+    "message",
+    "retryable"
+  ]
+}

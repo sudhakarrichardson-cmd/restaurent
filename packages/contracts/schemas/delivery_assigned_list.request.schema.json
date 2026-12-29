@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/delivery_assigned_list.request.schema.json",
+  "title": "delivery_assigned_list — request",
+  "description": "Assigned orders for the calling delivery staff member (or branch list for owner/manager/cashier). Address + phone + collect amount only; no customer name, line prices, cost or margin fields exist in this schema. delivery_failed is included by default: access ends at delivered/returned/cancelled, not at a failed attempt.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "branch_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "states": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "ready",
+          "out_for_delivery",
+          "delivery_failed"
+        ]
+      },
+      "default": [
+        "ready",
+        "out_for_delivery",
+        "delivery_failed"
+      ]
+    },
+    "pagination": {
+      "$ref": "pagination.schema.json#/$defs/request"
+    }
+  }
+}

@@ -1,0 +1,235 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/order_place.request.schema.json",
+  "title": "order_place — request",
+  "description": "OTP-authenticated customer (guest browse ends here), or owner/manager/cashier on behalf (audited). Server re-prices; PRICE_CHANGED if quote stale/prices moved. Scheduled: capacity reserved atomically, SLOT_FULL/SLOT_CLOSED on race/cut-off. Price-at-booking honoured thereafter.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "idempotency_key": {
+      "$ref": "common.schema.json#/$defs/idempotency_key"
+    },
+    "quote_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "branch_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "order_type": {
+      "$ref": "common.schema.json#/$defs/order_type"
+    },
+    "channel": {
+      "$ref": "common.schema.json#/$defs/channel"
+    },
+    "lines": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/cart_line_input"
+      },
+      "minItems": 1,
+      "maxItems": 100
+    },
+    "customer": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "phone": {
+          "$ref": "common.schema.json#/$defs/phone_e164"
+        }
+      },
+      "required": [
+        "phone"
+      ]
+    },
+    "address": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "address_text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "landmark": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "latitude": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": -90,
+                  "maximum": 90
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "longitude": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "saved_address_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "address_text"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "schedule": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "slot_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "scheduled_for": {
+              "$ref": "common.schema.json#/$defs/timestamp"
+            }
+          },
+          "required": [
+            "slot_id",
+            "scheduled_for"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "payment_mode": {
+      "type": "string",
+      "enum": [
+        "cash_on_delivery",
+        "upi_on_delivery",
+        "online_now",
+        "pay_at_counter"
+      ]
+    },
+    "discount": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "amount_paise": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Integer paise (Rs1 = 100)."
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "percent_bp": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "reason"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "confirmation_token": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/confirmation_token"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "idempotency_key",
+    "order_type",
+    "channel",
+    "lines",
+    "customer",
+    "payment_mode"
+  ]
+}

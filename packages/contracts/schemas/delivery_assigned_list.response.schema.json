@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/delivery_assigned_list.response.schema.json",
+  "title": "delivery_assigned_list — response data",
+  "description": "Assigned orders for the calling delivery staff member (or branch list for owner/manager/cashier). Address + phone + collect amount + state only; no customer name, line prices, cost or margin fields exist in this schema. Access ends at delivered/returned/cancelled; delivery_failed keeps access for retry/return. This schema describes envelope.data.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "orders": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "order_number": {
+            "type": "string",
+            "minLength": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "out_for_delivery",
+              "delivery_failed"
+            ]
+          },
+          "delivery_address": {
+            "type": "string",
+            "minLength": 1
+          },
+          "customer_phone": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/phone_e164"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "collect_amount_paise": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Integer paise (Rs1 = 100)."
+          },
+          "payment_state": {
+            "$ref": "common.schema.json#/$defs/payment_state"
+          },
+          "scheduled_for": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "eta_minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "order_id",
+          "order_number",
+          "state",
+          "delivery_address",
+          "items_count",
+          "collect_amount_paise",
+          "payment_state"
+        ]
+      }
+    },
+    "page": {
+      "$ref": "pagination.schema.json#/$defs/page"
+    }
+  },
+  "required": [
+    "orders",
+    "page"
+  ]
+}

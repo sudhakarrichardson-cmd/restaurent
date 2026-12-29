@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/payment_record.request.schema.json",
+  "title": "payment_record — request",
+  "description": "Record a cash/UPI collection against an order (cashier/manager/owner, or assigned delivery staff for COD). Online payments are never recorded by hand: provider callback only. Partial collections allowed; cumulative paid may not exceed amount due.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "order_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "idempotency_key": {
+      "$ref": "common.schema.json#/$defs/idempotency_key"
+    },
+    "method": {
+      "type": "string",
+      "enum": [
+        "cash",
+        "upi"
+      ]
+    },
+    "amount_paise": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "branch_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "order_id",
+    "idempotency_key",
+    "method",
+    "amount_paise"
+  ]
+}

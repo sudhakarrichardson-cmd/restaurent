@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/order_kitchen_update.request.schema.json",
+  "title": "order_kitchen_update — request",
+  "description": "Chef (own branch) or cashier/manager/owner kitchen state update: accepted -> preparing/ready, preparing -> ready. Chef cannot accept/reject/cancel (FORBIDDEN_SCOPE). State-idempotent.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "order_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "idempotency_key": {
+      "$ref": "common.schema.json#/$defs/idempotency_key"
+    },
+    "to_state": {
+      "type": "string",
+      "enum": [
+        "preparing",
+        "ready"
+      ]
+    },
+    "branch_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "order_id",
+    "idempotency_key",
+    "to_state"
+  ]
+}

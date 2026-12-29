@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/order_place.response.schema.json",
+  "title": "order_place — response data",
+  "description": "OTP-authenticated customer (guest browse ends here), or owner/manager/cashier on behalf (audited). Server re-prices; PRICE_CHANGED if quote stale/prices moved. Scheduled: capacity reserved atomically, SLOT_FULL/SLOT_CLOSED on race/cut-off. Price-at-booking honoured thereafter. This schema describes envelope.data.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "order_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "order_number": {
+      "type": "string",
+      "minLength": 1
+    },
+    "branch_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "state": {
+      "$ref": "common.schema.json#/$defs/order_state"
+    },
+    "payment_state": {
+      "$ref": "common.schema.json#/$defs/payment_state"
+    },
+    "order_type": {
+      "$ref": "common.schema.json#/$defs/order_type"
+    },
+    "channel": {
+      "$ref": "common.schema.json#/$defs/channel"
+    },
+    "lines": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/quoted_line"
+      },
+      "minItems": 1
+    },
+    "totals": {
+      "$ref": "common.schema.json#/$defs/money_totals"
+    },
+    "collect_amount_paise": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Integer paise (Rs1 = 100)."
+    },
+    "scheduled_for": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "slot_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "prep_start": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "eta_minutes": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "placed_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
+  },
+  "required": [
+    "order_id",
+    "order_number",
+    "branch_id",
+    "state",
+    "payment_state",
+    "order_type",
+    "channel",
+    "lines",
+    "totals",
+    "collect_amount_paise",
+    "placed_at"
+  ]
+}

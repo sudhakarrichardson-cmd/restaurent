@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/envelope.schema.json",
+  "title": "Response envelope",
+  "description": "Every MCP tool returns this envelope. Exactly one of data/error is present, selected by ok.",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "request_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Tool response payload (per-tool response schema)."
+        }
+      },
+      "required": [
+        "ok",
+        "request_id",
+        "data"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ok": {
+          "const": false
+        },
+        "request_id": {
+          "$ref": "common.schema.json#/$defs/uuid"
+        },
+        "error": {
+          "$ref": "error.schema.json"
+        }
+      },
+      "required": [
+        "ok",
+        "request_id",
+        "error"
+      ]
+    }
+  ]
+}

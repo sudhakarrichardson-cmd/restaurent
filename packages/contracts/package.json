@@ -1,0 +1,13 @@
+{
+  "name": "@plotfarms/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "PlotFarms-Restaurent contract pack v1 (schemas, types, money/state guards). Zero dependencies.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test *.test.mjs"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "plotfarms-restaurent",
+  "version": "0.0.0",
+  "private": true,
+  "description": "PlotFarms-Restaurent Phase 0 monorepo scaffold (working name). Zero dependencies until Phase 0 exit pins the toolchain.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "apps/web",
+    "services/core-mcp",
+    "services/agent",
+    "services/gateway",
+    "packages/contracts"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs packages/contracts/*.test.mjs",
+    "lint": "node scripts/check.mjs",
+    "typecheck": "node scripts/check.mjs --typecheck",
+    "dev:core": "node services/core-mcp/src/server.mjs",
+    "dev:web": "node apps/web/server.mjs",
+    "dev:agent": "node services/agent/src/index.mjs",
+    "dev:gateway": "node services/gateway/src/index.mjs"
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/order_cancel_request.response.schema.json",
+  "title": "order_cancel_request — response data",
+  "description": "Cancel outcome. refund_amount_paise is the amount moved to refund_pending (null when nothing was paid or approval is pending). Cost-free. This schema describes envelope.data.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "order_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "state": {
+      "$ref": "common.schema.json#/$defs/order_state"
+    },
+    "payment_state": {
+      "$ref": "common.schema.json#/$defs/payment_state"
+    },
+    "cancel_status": {
+      "type": "string",
+      "enum": [
+        "cancelled",
+        "pending_owner_approval"
+      ]
+    },
+    "refund_amount_paise": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/paise"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "credit_note_number": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "customer_notified": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "order_id",
+    "state",
+    "payment_state",
+    "cancel_status",
+    "customer_notified"
+  ]
+}

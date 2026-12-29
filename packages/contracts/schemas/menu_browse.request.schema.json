@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/menu_browse.request.schema.json",
+  "title": "menu_browse — request",
+  "description": "Guest browse allowed (OTP only to order). Selling prices only; no cost fields exist in this schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "branch_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "session": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/session_name"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "category_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "veg_only": {
+      "type": "boolean"
+    },
+    "pagination": {
+      "$ref": "pagination.schema.json#/$defs/request"
+    }
+  }
+}

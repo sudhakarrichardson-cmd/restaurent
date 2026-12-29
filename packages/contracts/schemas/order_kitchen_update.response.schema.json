@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/order_kitchen_update.response.schema.json",
+  "title": "order_kitchen_update — response data",
+  "description": "Price-free AND payment-free by schema (chef-safe): order id, state, timestamp only. No _paise field exists. This schema describes envelope.data.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "order_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "state": {
+      "$ref": "common.schema.json#/$defs/order_state"
+    },
+    "updated_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
+  },
+  "required": [
+    "order_id",
+    "state",
+    "updated_at"
+  ]
+}
