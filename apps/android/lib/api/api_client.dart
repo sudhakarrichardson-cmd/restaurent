@@ -111,6 +111,10 @@ class RestaurantApi {
       }
       throw failure;
     } on SocketException catch (e) {
+      if (settings.normalizedBase.startsWith('https:')) {
+        throw ApiException('NETWORK',
+            'No connection to the server. Check the internet on this phone.');
+      }
       throw ApiException('NETWORK',
           'Cannot reach ${settings.normalizedBase} (${e.message}). '
           'Emulator default is 10.0.2.2; on a phone use the PC LAN IP in Settings.');

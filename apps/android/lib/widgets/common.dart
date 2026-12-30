@@ -22,17 +22,17 @@ class StatusChip extends StatelessWidget {
   }
 }
 
-/// Connection/demo pill (§19.3 sync pill, online-first slice).
+/// Demo mark (§19.3 sync pill, online-first slice).
 class SyncPill extends StatelessWidget {
   const SyncPill({super.key, required this.session});
   final AppSession session;
   @override
   Widget build(BuildContext context) {
-    final label = session.demoMode ? 'DEMO' : 'Online';
-    return Chip(
-      avatar: Icon(session.demoMode ? Icons.visibility : Icons.cloud_done,
-          size: 18),
-      label: Text(label),
+    // Nothing in normal use: a lost connection has its own red bar.
+    if (!session.demoMode) return const SizedBox.shrink();
+    return const Chip(
+      avatar: Icon(Icons.visibility, size: 18),
+      label: Text('DEMO'),
       visualDensity: VisualDensity.compact,
     );
   }
