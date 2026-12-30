@@ -555,6 +555,17 @@ class PhoneFlow {
       await until(() => t.widget<Switch>(at(find.byType(Switch))).value, 'on');
       item = (await web.menuItems()).where((i) => i.name == 'Filter Coffee');
       expect(item.first.pricePaise, 5500);
+      // A dish with sizes: the owner picks the size, customers pay it.
+      final dosa = find.ancestor(
+          of: find.text('Masala Dosa'), matching: find.byType(Card));
+      if (!has(dosa)) await reveal(dosa);
+      await tap(find.descendant(of: dosa, matching: find.byTooltip('Edit price')));
+      await tap(find.textContaining('Ghee Roast •'));
+      await type('Selling price (Rs.)', '165');
+      await tapText('Save price');
+      await until(() => has(find.textContaining('Ghee Roast Rs.165')), 'new size price');
+      final sizes = (await web.menuItems()).firstWhere((i) => i.name == 'Masala Dosa').variants;
+      expect(sizes.firstWhere((v) => v.name == 'Ghee Roast').pricePaise, 16500);
     });
 
     await part('owner-staff', () async {

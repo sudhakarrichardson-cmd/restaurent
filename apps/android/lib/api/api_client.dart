@@ -305,9 +305,11 @@ class RestaurantApi {
   Future<List<MenuItem>> menuItems() async =>
       MenuItem.parseBrowse(await tool('menu_browse'));
 
-  Future<void> menuItemUpdatePrice(String itemId, int pricePaise) async {
+  Future<void> menuItemUpdatePrice(String itemId, int pricePaise,
+      {String? variantId}) async {
     await tool('menu_item_update', {
       'itemId': itemId,
+      if (variantId != null) 'variantId': variantId,
       'pricePaise': pricePaise,
     });
   }

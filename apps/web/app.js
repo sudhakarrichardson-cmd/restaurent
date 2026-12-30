@@ -592,6 +592,8 @@ function renderAuth() {
   $("#otpEmailRow").hidden = !byEmail;
   const emailInput = $("#otpRequestForm input[name=email]");
   emailInput.disabled = !byEmail; emailInput.required = byEmail;
+  const phoneInput = $("#checkoutForm input[name=customerPhone]");
+  if (logged && !phoneInput.value) phoneInput.value = state.customer?.phone ?? "";
   if (logged) $("#loggedInText").textContent = t("loggedInAs", state.customer?.phone || state.customer?.name || "");
   // Staff console: manual phone/walk-in order entry for owner/manager/
   // cashier only (backend tool enforces the same gate).
@@ -630,9 +632,6 @@ $("#otpVerifyForm").addEventListener("submit", async (e) => {
     if (!state.token) throw new ApiError("Login succeeded but no token was returned.");
     localStorage.setItem(`pf-token:${state.tenantSlug}`, state.token);
     localStorage.setItem(`pf-customer:${state.tenantSlug}`, JSON.stringify(state.customer));
-    const phoneInput = $("#checkoutForm input[name=customerPhone]");
-    if (phoneInput && !phoneInput.value) phoneInput.value = state.customer.phone || otpPhone;
-    const nameInput = $("#checkoutForm input[name=customerName]");
     renderAuth(); $("#authDialog").close(); toast(t("welcome"));
     if (state.cart.size && !$("#cartDialog").open) $("#cartDialog").showModal();
   } catch (err) { showError($("#authError"), errText(err)); }
@@ -932,8 +931,8 @@ function renderTracking(o) {
     <div class="bill-row"><span>${l.qty} × ${esc(l.name)}${l.sub ? ` <span class="muted">(${esc(l.sub)})</span>` : ""}</span>
     <span>${l.total !== undefined ? esc(inr(l.total)) : ""}</span></div>`).join("");
   $("#trackTotal").textContent = o.total !== undefined ? inr(o.total) : "—";
-  $("#cancelOrder").hidden = cancelled
-    || ["delivered", "picked_up", "out_for_delivery"].includes(o.status);
+  $("#cancelOrder").hidden = // the server also checks the cancel window
+    !["placed", "scheduled_pending_acceptance", "scheduled", "accepted"].includes(o.status);
   if (cancelled || ["delivered", "picked_up"].includes(o.status)) clearInterval(state.pollTimer);
 }
 async function pollStatus(quiet) {

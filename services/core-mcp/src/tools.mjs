@@ -1684,6 +1684,17 @@ export async function orderReject(db, actor, input = {}) {
 export async function orderCancelRequest(db, actor, input = {}) {
   requireRole(actor, ["customer", ...FRONT], "order_cancel_request");
   const effective = actor.role === "customer" ? await ensureBranch(db, actor) : actor;
+  if (actor.role === "customer") {
+    // The database lets a customer change an order only before cooking starts;
+    // say so instead of "not found".
+    const { state } = await withActor(db, effective,
+      (q) => fetchOrder(q, input.orderId ?? input.order_id));
+    if (!["placed", "scheduled_pending_acceptance", "scheduled", "accepted"].includes(state)) {
+      throw new ApiError("STATE_CONFLICT",
+        "this order can no longer be cancelled online; please call the restaurant", 409,
+        { current_state: state });
+    }
+  }
   const config = await withActor(db, effective, (q) => loadConfig(q, effective));
   return transitionOrder(db, effective, input.orderId ?? input.order_id, "cancelled", {
     reason: input.reason ?? "cancelled by request",
@@ -1892,6 +1903,7 @@ export async function menuItemUpdate(db, actor, input = {}) {
   rejectBoughtPrice(input, "menu_item_update");
   const itemId = input.itemId ?? input.item_id;
   if (!itemId) throw new ApiError("VALIDATION_ERROR", "itemId is required");
+  const variantId = input.variantId ?? input.variant_id ?? null;
   const fields = {
     name: input.name, description: input.description, category: input.category,
     is_veg: input.isVeg ?? input.is_veg, price_paise: input.pricePaise ?? input.price_paise,
@@ -1902,6 +1914,27 @@ export async function menuItemUpdate(db, actor, input = {}) {
   const entries = Object.entries(fields).filter(([, v]) => v !== undefined);
   if (!entries.length) throw new ApiError("VALIDATION_ERROR", "no updatable fields supplied");
   return withActor(db, actor, async (q) => {
+    if (fields.price_paise !== undefined) {
+      const sizes = await q(
+        "SELECT id FROM restaurent.menu_variant WHERE tenant_id = $1 AND menu_item_id = $2",
+        [actor.tenantId, assertUuid(itemId, "itemId")]);
+      if (sizes.length) {
+        // Customers pay the price of the size, so the item price alone would
+        // change nothing. The item shows its lowest size price ("from").
+        if (!sizes.some((s) => s.id === variantId)) {
+          throw new ApiError("VALIDATION_ERROR",
+            "this item has sizes; give the variantId of the size to change");
+        }
+        await q("UPDATE restaurent.menu_variant SET price_paise = $2 WHERE id = $1",
+          [variantId, fields.price_paise]);
+        const [{ lowest }] = await q(
+          "SELECT min(price_paise) AS lowest FROM restaurent.menu_variant WHERE tenant_id = $1 AND menu_item_id = $2",
+          [actor.tenantId, itemId]);
+        entries.find(([col]) => col === "price_paise")[1] = num(lowest);
+      } else if (variantId !== null) {
+        throw new ApiError("VALIDATION_ERROR", "variantId does not belong to this item");
+      }
+    }
     const sets = entries.map(([col], i) => `${col} = $${i + 2}`).join(", ");
     const rows = await q(
       `UPDATE restaurent.menu_item SET ${sets} WHERE id = $1 AND tenant_id = $${entries.length + 2}
@@ -1910,7 +1943,7 @@ export async function menuItemUpdate(db, actor, input = {}) {
     );
     if (!rows.length) throw new ApiError("NOT_FOUND", "menu item not found", 404);
     await audit(q, actor, "menu_item.update", "menu_item", itemId,
-      { fields: entries.map(([col]) => col) });
+      { fields: entries.map(([col]) => col), ...(variantId && { variantId }) });
     const item = rows[0];
     return {
       itemId: item.id, name: item.name, pricePaise: num(item.price_paise),

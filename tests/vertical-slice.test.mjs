@@ -312,6 +312,18 @@ test("cancel window: fresh customer cancel ok, stale cancel refused, staff can c
   assert.equal(cancelled.body.data.state, "cancelled");
   assert.equal(cancelled.body.data.paymentState, "void");
 
+  // Accepted, but not cooking yet: still the customer's choice.
+  const early = (await placeDelivery(tokens.customer, [{ itemId: vada.id, qty: 2 }])).body.data.orderId;
+  await tool("order_accept", { orderId: early }, tokens.cashier);
+  assert.equal((await tool("order_cancel_request", { orderId: early }, tokens.customer))
+    .body.data?.state, "cancelled");
+  const cooking = (await placeDelivery(tokens.customer, [{ itemId: vada.id, qty: 2 }])).body.data.orderId;
+  await tool("order_accept", { orderId: cooking }, tokens.cashier);
+  await tool("order_kitchen_update", { orderId: cooking, state: "preparing" }, tokens.chef);
+  const late = await tool("order_cancel_request", { orderId: cooking }, tokens.customer);
+  assert.equal(late.body.error.code, "STATE_CONFLICT");
+  assert.match(late.body.error.message, /call the restaurant/);
+
   const stale = await placeDelivery(tokens.customer, [{ itemId: vada.id, qty: 2 }]);
   await db.withAdmin((q) => q(
     "UPDATE restaurent.orders SET created_at = now() - interval '60 minutes' WHERE id = $1",
@@ -488,6 +500,19 @@ test("menu admin: owner creates/updates, staff refused, snapshot prices frozen",
     tenantSlug: seed.tenantSlug, orderType: "takeaway", lines: [{ itemId, qty: 1 }],
   });
   assert.equal(quote.body.data.quote.grand_total_paise, 12900);
+
+  // An item with sizes: the size is what the customer pays.
+  const vague = await tool("menu_item_update", { itemId: (await menuItem("Masala Dosa")).id, pricePaise: 100 }, tokens.owner);
+  assert.equal(vague.body.error.code, "VALIDATION_ERROR");
+  const dosa = await menuItem("Masala Dosa");
+  const ghee = dosa.variants.find((v) => v.name === "Ghee Roast");
+  const priced = async () => (await tool("cart_quote", { tenantSlug: seed.tenantSlug,
+    orderType: "takeaway", lines: [{ itemId: dosa.id, variantId: ghee.id, qty: 1 }] }))
+    .body.data.quote.grand_total_paise;
+  await tool("menu_item_update", { itemId: dosa.id, variantId: ghee.id, pricePaise: 16900 }, tokens.owner);
+  assert.equal(await priced(), 16900);
+  assert.equal((await menuItem("Masala Dosa")).pricePaise, 12900, "lowest size price");
+  await tool("menu_item_update", { itemId: dosa.id, variantId: ghee.id, pricePaise: 15900 }, tokens.owner);
 
   // Chef sold-out toggle, then ordering the item fails OUT_OF_STOCK.
   const off = await tool("menu_item_availability_set",

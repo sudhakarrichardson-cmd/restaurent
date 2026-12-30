@@ -105,13 +105,35 @@ class _OwnerMenuScreenState extends State<OwnerMenuScreen> {
   Future<void> _refresh() async => _view.currentState?.refresh();
 
   Future<void> _editPrice(MenuItem item) async {
+    MenuOption? size;
+    if (item.variants.isNotEmpty) {
+      size = await showDialog<MenuOption>(
+        context: context,
+        builder: (c) => SimpleDialog(
+          title: Text('Which ${item.name}?'),
+          children: [
+            for (final v in item.variants)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(c, v),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text('${v.name} • ${formatPaise(v.pricePaise)}',
+                      style: const TextStyle(fontSize: 17)),
+                ),
+              ),
+          ],
+        ),
+      );
+      if (size == null || !mounted) return;
+    }
+    final now = size?.pricePaise ?? item.pricePaise;
+    final name = size == null ? item.name : '${item.name} (${size.name})';
     final value = await askText(context,
-        title: 'Price of ${item.name}',
+        title: 'Price of $name',
         label: 'Selling price (Rs.)',
         confirm: 'Save price',
         keyboard: const TextInputType.numberWithOptions(decimal: true),
-        initial: (item.pricePaise / 100)
-            .toStringAsFixed(item.pricePaise % 100 == 0 ? 0 : 2));
+        initial: (now / 100).toStringAsFixed(now % 100 == 0 ? 0 : 2));
     if (value == null) return;
     final paise = parseRupees(value);
     if (paise == null) {
@@ -120,8 +142,8 @@ class _OwnerMenuScreenState extends State<OwnerMenuScreen> {
     }
     try {
       await widget.session.api
-          .menuItemUpdatePrice(item.id, paise);
-      if (mounted) showInfo(context, '${item.name} price updated.');
+          .menuItemUpdatePrice(item.id, paise, variantId: size?.id);
+      if (mounted) showInfo(context, '$name price updated.');
       await _refresh();
     } catch (e) {
       if (mounted) showError(context, e);
@@ -166,7 +188,7 @@ class _OwnerMenuScreenState extends State<OwnerMenuScreen> {
               style: const TextStyle(
                   fontSize: 17, fontWeight: FontWeight.w600)),
           subtitle: Text(
-              '${item.category} • ${formatPaise(item.pricePaise)}'
+              '${item.category} • ${item.variants.isEmpty ? formatPaise(item.pricePaise) : item.variants.map((v) => '${v.name} ${formatPaise(v.pricePaise)}').join(', ')}'
               '${item.gstRateBp > 0 ? ' • GST ${item.gstRateBp / 100}%' : ''}'),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
             IconButton(

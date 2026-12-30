@@ -144,6 +144,7 @@ label input[type="text"],label input:not([type]),label input[type="tel"],label i
 .progress{height:8px;background:var(--color-border);border-radius:var(--radius-pill);overflow:hidden;margin:8px 0}
 .progress>div{height:100%;background:var(--color-success);width:0;transition:width .2s ease-out}
 .error{background:var(--color-danger-tint);color:#7F1D1D;border-radius:var(--radius-md);padding:12px 14px;font-weight:600;margin:12px 0}
+.error::first-letter{text-transform:uppercase}
 .dev-note{background:var(--color-warning-tint);color:#78350F;border-radius:var(--radius-md);padding:12px 14px;font-weight:600}
 .card{background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-lg);padding:20px;box-shadow:var(--shadow-card)}
 .tracking-card{max-width:640px;margin:12px auto 0}
