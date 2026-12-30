@@ -3,7 +3,7 @@
 //   WEB_PORT (default 8080)   CORE_URL (default http://localhost:8787)
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, normalize, extname, sep } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -101,7 +101,7 @@ export function createWebServer({ coreUrl = process.env.CORE_URL || "http://loca
   });
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const port = Number(process.env.WEB_PORT || process.env.PORT || 8080);
   const coreUrl = process.env.CORE_URL || "http://localhost:8787";
   createWebServer({ coreUrl }).listen(port, () =>

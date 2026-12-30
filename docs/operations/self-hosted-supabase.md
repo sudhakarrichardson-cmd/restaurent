@@ -5,6 +5,9 @@ restaurant app uses the self-hosted Supabase that already runs on two VPS
 servers, **Dev** and **production**, and shares it with other apps. It keeps
 to its own schemas. **Nothing here has been run on either server yet.**
 
+First everything runs on the owner's PC: [Windows guide](../local-setup-windows.md).
+Start here only when its checklist passes and the owner says so.
+
 ## What the app uses
 
 Only Supabase's Postgres. It does not use Supabase Auth, Storage, Realtime,

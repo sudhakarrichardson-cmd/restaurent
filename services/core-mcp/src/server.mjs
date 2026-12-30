@@ -22,6 +22,7 @@
 // With CORE_APP_DATABASE_URL /
 // DATABASE_URL set it uses the pg driver instead (no auto-seed).
 import { createServer } from "node:http";
+import { pathToFileURL } from "node:url";
 import { ApiError, allowDevAuth, verifyToken } from "./auth.mjs";
 import { loginCodeSender, showsTestCodes } from "./login-codes.mjs";
 import { createDb } from "./db.mjs";
@@ -245,7 +246,7 @@ export function createCoreServer(options = {}) {
   return server;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const port = Number(process.env.CORE_MCP_PORT || 8787);
   loginCodeSender(); // stop now on a bad setting, not at the first login
   const db = await createDb();

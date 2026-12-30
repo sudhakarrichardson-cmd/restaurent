@@ -1,0 +1,2 @@
+# Same bytes on Windows: migrations are tracked by checksum.
+* text=auto eol=lf

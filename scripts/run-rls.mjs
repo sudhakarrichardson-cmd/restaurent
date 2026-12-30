@@ -11,7 +11,7 @@
 // disposable DB where the login can SET ROLE restaurent_core/anon and seed rows).
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createDb } from "../services/core-mcp/src/db.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -101,7 +101,7 @@ async function main() {
   await db.close();
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   main().catch((err) => {
     console.error(err);
     process.exit(1);

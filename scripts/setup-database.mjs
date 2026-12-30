@@ -13,6 +13,7 @@
 //
 // Safe to run again: it applies new migrations and sets the password.
 import { createHash, createHmac, pbkdf2Sync, randomBytes } from "node:crypto";
+import { pathToFileURL } from "node:url";
 import { createDb } from "../services/core-mcp/src/db.mjs";
 
 // The server receives only this verifier, so the password cannot end up in
@@ -51,7 +52,7 @@ export async function setupDatabase({ adminUrl, password }) {
   } finally { await db.close(); }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   try {
     const adminUrl = process.env.MIGRATION_DATABASE_URL;
     if (!adminUrl) throw new Error("MIGRATION_DATABASE_URL is not set");

@@ -13,6 +13,10 @@ Design source of truth:
 backend built** ("one restaurant, web order → kitchen → bill", §18.11) —
 see `docs/phase-0/close-out-and-slice.md`. No deploy, no real secrets yet (owner STOP steps in that doc).
 
+**Start here:** [set up and test on a Windows PC](docs/local-setup-windows.md).
+Then the Dev server, then production:
+[server guide](docs/operations/self-hosted-supabase.md).
+
 ## Locked defaults (owner-approved 2026-12-28)
 
 - **Self-hosted Supabase** on the owner's Dev and production VPS, shared with
