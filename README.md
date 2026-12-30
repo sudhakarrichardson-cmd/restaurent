@@ -100,11 +100,24 @@ Android: see `apps/android/README.md`. CI builds an installable test APK
   on a physical printer.
 - **Login codes (`0008_login_by_email.sql`):** `LOGIN_CODE_SENDER` picks
   who sends them: `email`, `whatsapp`, `msg91` or `message_central`. Only
-  `email` is connected (any SMTP account). To try it locally, put these in
-  a git-ignored `.env` file and run `npm run dev:core`:
-  `LOGIN_CODE_SENDER=email`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
-  `SMTP_PASSWORD`, `EMAIL_FROM`, and `DEMO_LOGIN_EMAIL=<your address>` so
-  the demo staff codes come to you. The phone number stays the identity;
+  `email` is connected (any SMTP account). To try it locally with Zoho
+  ZeptoMail, put these in a git-ignored `.env` file in this folder and run
+  `npm run dev:core`:
+
+  ```
+  LOGIN_CODE_SENDER=email
+  SMTP_HOST=smtp.zeptomail.com
+  SMTP_PORT=465
+  SMTP_USER=emailapikey
+  SMTP_PASSWORD=
+  EMAIL_FROM=
+  DEMO_LOGIN_EMAIL=
+  ```
+
+  `SMTP_PASSWORD` is in ZeptoMail under the Agent's SMTP/API section, SMTP
+  tab. `EMAIL_FROM` must be on a domain verified in ZeptoMail.
+  `DEMO_LOGIN_EMAIL` is your own address, so the demo staff codes come to
+  you. Port 587 also works. The phone number stays the identity;
   with email codes it is not itself verified. A code goes only to the
   email saved on the account.
 
