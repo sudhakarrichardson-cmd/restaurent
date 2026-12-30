@@ -20,6 +20,8 @@ class _OtpScreenState extends State<OtpScreen> {
   late final TextEditingController _slug;
   final _phone = TextEditingController(text: '+91');
   final _otp = TextEditingController();
+  final _email = TextEditingController();
+  bool _askEmail = false;
   bool _otpSent = false;
   bool _busy = false;
   String? _devOtp;
@@ -35,6 +37,7 @@ class _OtpScreenState extends State<OtpScreen> {
     _slug.dispose();
     _phone.dispose();
     _otp.dispose();
+    _email.dispose();
     super.dispose();
   }
 
@@ -55,20 +58,22 @@ class _OtpScreenState extends State<OtpScreen> {
       final result = await widget.session.api.requestOtp(
         phone: _phoneNumber,
         tenantSlug: _tenantSlug,
+        email: _email.text.trim(),
       );
       widget.session.settings.tenantSlug = _tenantSlug;
       if (!mounted) return;
       setState(() {
         _otpSent = true;
         _devOtp = result.devOtp;
-        if (result.devOtp != null) _otp.text = result.devOtp!;
+        _otp.text = result.devOtp ?? '';
       });
       showInfo(
           context,
           result.devOtp != null
               ? 'Dev mode OTP filled in below.'
-              : 'OTP sent. It is valid for ${result.expiresInMinutes} minutes.');
+              : codeSentText(_email.text.trim(), result.expiresInMinutes));
     } catch (e) {
+      if (mounted && isEmailNeeded(e)) setState(() => _askEmail = true);
       if (mounted) showError(context, e);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -126,6 +131,7 @@ class _OtpScreenState extends State<OtpScreen> {
                     labelText: 'Mobile number', hintText: '+91XXXXXXXXXX'),
               ),
               const SizedBox(height: 16),
+              if (_askEmail) LoginEmailField(_email),
               if (!_otpSent)
                 FilledButton(
                   onPressed: _busy ? null : _request,

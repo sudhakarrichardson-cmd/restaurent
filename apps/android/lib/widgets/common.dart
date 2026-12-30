@@ -177,6 +177,33 @@ Widget liveList<T>(List<T> items, Widget Function(BuildContext, T) itemBuilder,
           : itemBuilder(c, items[i]),
     );
 
+/// Asked for only when the server sends login codes by email.
+class LoginEmailField extends StatelessWidget {
+  const LoginEmailField(this.controller, {super.key});
+  final TextEditingController controller;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: TextField(
+          controller: controller,
+          keyboardType: TextInputType.emailAddress,
+          autocorrect: false,
+          decoration:
+              const InputDecoration(labelText: 'Email for the login code'),
+        ),
+      );
+}
+
+bool isEmailNeeded(Object e) => e is ApiException && e.code == 'EMAIL_REQUIRED';
+
+String codeSentText(String email, int minutes, {bool activation = false}) =>
+    email.isEmpty
+        ? 'Code sent. It works for $minutes minutes.'
+        : activation
+            ? 'Code sent to $email. Check spam too.'
+            : 'If $email is saved for this number, the code is on its way. '
+                'Check spam too. No email? Ask the owner to check it.';
+
 /// Asks for a reason. Null when the person backed out; never empty.
 Future<String?> askText(BuildContext context,
     {required String title,

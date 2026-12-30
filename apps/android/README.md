@@ -50,7 +50,8 @@ Tools called: `order_queue`, `order_accept` `{orderId}`, `order_reject`
 `get_tenant_config` (loaded after login for restaurant name/branding).
 
 Auth (actual backend, `server.mjs`):
-- `POST /api/auth/otp/request` `{phone, tenantSlug}` ->
+- `POST /api/auth/otp/request` `{phone, tenantSlug, email?, purpose?}`
+  (`EMAIL_REQUIRED` when codes go by email) ->
   `{sent, phone, tenantSlug, expiresInMinutes, devOtp?}` (`devOtp`
   non-production only).
 - `POST /api/auth/otp/verify` `{phone, tenantSlug, code}` ->

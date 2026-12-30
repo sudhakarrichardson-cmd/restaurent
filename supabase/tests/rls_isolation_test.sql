@@ -956,6 +956,22 @@ SELECT pg_temp.assert_eq(
   'core_app has no access to the invoice counter');
 ROLLBACK;
 
+-- 0008: only the login step may ask which email a phone's account has.
+BEGIN;
+SET LOCAL ROLE core_app;
+SELECT pg_temp.set_claims('aaaaaaaa-0000-0000-0000-000000000001',NULL,
+  'aaaaaaaa-0000-0000-0000-000000000101',NULL,NULL,'owner');
+DO $$ BEGIN
+  BEGIN PERFORM * FROM app.login_account(); RAISE EXCEPTION 'owner could look up a login email';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM app.recent_codes_to_email('a@b.c', 60); RAISE EXCEPTION 'owner could count codes';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+SELECT pg_temp.assert_eq(
+  has_function_privilege('anon','app.login_account()','EXECUTE')::int,0,
+  'anon cannot look up a login email');
+ROLLBACK;
+
 -- Cleanup seed (cascade).
 DELETE FROM public.tenant WHERE id IN
   ('aaaaaaaa-0000-0000-0000-000000000001','bbbbbbbb-0000-0000-0000-000000000002');

@@ -50,7 +50,8 @@ export const menuPayload = (tenantSlug, session) =>
   ({ tenantSlug, ...(session ? { session } : {}) });
 export const slotsPayload = (tenantSlug, branchId) =>
   ({ tenantSlug, ...(branchId ? { branchId } : {}) });
-export const otpRequestPayload = (phone, tenantSlug) => ({ phone, tenantSlug });
+export const otpRequestPayload = (phone, tenantSlug, email) =>
+  ({ phone, tenantSlug, ...(email ? { email } : {}) });
 // Backend field is `code`, NOT `otp`.
 export const otpVerifyPayload = (phone, code, tenantSlug) => ({ phone, tenantSlug, code });
 
@@ -132,6 +133,7 @@ export function normConfig(d = {}, tenantSlug = "") {
   const scheduled = pub.modules?.scheduled_orders;
   const branch = (d.branches ?? []).find((b) => b.id === d.branchId) ?? (d.branches ?? [])[0];
   return {
+    loginCodeSender: d.loginCodeSender ?? null,
     name: pub.name ?? tenantSlug,
     description: pub.description ?? "",
     logoUrl: branding.logo_url ?? null,

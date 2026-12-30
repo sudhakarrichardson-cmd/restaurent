@@ -206,9 +206,9 @@ test("finding 4: without ALLOW_DEV_AUTH=1 no devOtp, no wildcard CORS, no demo s
     const req = await call("/api/auth/otp/request",
       { phone: "+919000000054", tenantSlug: seed.tenantSlug },
       null, { origin: "https://evil.example" });
-    assert.equal(req.body.ok, true, JSON.stringify(req.body));
-    assert.equal(req.body.data.devOtp, undefined);
-    assert.equal(req.body.data.dev_otp, undefined);
+    // With no sender set up, nobody could receive the code, so say so.
+    assert.equal(req.body.error?.code, "LOGIN_CODES_OFF", JSON.stringify(req.body));
+    assert.doesNotMatch(JSON.stringify(req.body), /otp|\d{6}/i);
     assert.equal(req.headers.get("access-control-allow-origin"), null);
 
     await assert.rejects(seedDemo(db), /ALLOW_DEV_AUTH=1/);

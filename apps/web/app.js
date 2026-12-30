@@ -47,6 +47,7 @@ const I18N = {
     cancelSent:"Cancellation requested.", today:"Today", tomorrow:"Tomorrow", full:"Full", fewLeft:"Few left",
     available:"Available", noSlots:"No slots available for this date.", loadingSlots:"Loading slots…",
     chooseVariant:"Choose one", addOns:"Add-ons", addToCart:"Add to cart", loggedInAs:(p)=>`Logged in as ${p}`,
+    email:"Email for the login code", emailSent:(e)=>`If ${e} is the email saved for this number, the code is on its way. Check spam too. No email? Ask the restaurant to check your saved email.`,
     devOtp:(o)=>`Dev mode OTP: ${o}`, otpSent:"OTP sent. Enter it below.", welcome:"Welcome!",
     closedNote:(s)=>`Ordering is closed right now.${s ? " Next: " + s + "." : ""} You can still browse the menu.`,
     scheduledFor:"Scheduled for", eta:(m)=>`About ${m} min`, orderNo:"Order",
@@ -94,7 +95,8 @@ const I18N = {
     cancelSent:"రద్దు అభ్యర్థించబడింది.", today:"ఈ రోజు", tomorrow:"రేపు", full:"నిండింది", fewLeft:"కొన్నే మిగిలాయి",
     available:"అందుబాటులో ఉంది", noSlots:"ఈ తేదీకి సమయాలు లేవు.", loadingSlots:"సమయాలు లోడ్ అవుతున్నాయి…",
     chooseVariant:"ఒకటి ఎంచుకోండి", addOns:"అదనపు అంశాలు", addToCart:"కార్ట్‌కు జోడించు",
-    loggedInAs:(p)=>`${p} గా లాగిన్ అయ్యారు`, devOtp:(o)=>`డెవ్ OTP: ${o}`, otpSent:"OTP పంపబడింది. కింద నమోదు చేయండి.",
+    loggedInAs:(p)=>`${p} గా లాగిన్ అయ్యారు`, email:"లాగిన్ కోడ్ కోసం ఈమెయిల్", emailSent:(e)=>`ఈ నంబర్‌కు ${e} నమోదై ఉంటే కోడ్ వస్తుంది. స్పామ్ కూడా చూడండి. ఈమెయిల్ రాకపోతే రెస్టారెంట్‌ను అడగండి.`,
+    devOtp:(o)=>`డెవ్ OTP: ${o}`, otpSent:"OTP పంపబడింది. కింద నమోదు చేయండి.",
     welcome:"స్వాగతం!", closedNote:(s)=>`ఇప్పుడు ఆర్డర్లు మూసివేయబడ్డాయి.${s ? " తదుపరి: " + s + "." : ""} మెనూ చూడవచ్చు.`,
     scheduledFor:"షెడ్యూల్ సమయం", eta:(m)=>`సుమారు ${m} నిమిషాలు`, orderNo:"ఆర్డర్",
     status_placed:"పెట్టబడింది", status_accepted:"అంగీకరించబడింది",
@@ -586,6 +588,10 @@ function renderAuth() {
   $("#authBtn").textContent = logged ? (state.customer?.name || state.customer?.phone || t("login")) : t("login");
   $("#loggedInBox").hidden = !logged;
   $("#otpRequestForm").hidden = logged;
+  const byEmail = state.config?.loginCodeSender === "email";
+  $("#otpEmailRow").hidden = !byEmail;
+  const emailInput = $("#otpRequestForm input[name=email]");
+  emailInput.disabled = !byEmail; emailInput.required = byEmail;
   if (logged) $("#loggedInText").textContent = t("loggedInAs", state.customer?.phone || state.customer?.name || "");
   // Staff console: manual phone/walk-in order entry for owner/manager/
   // cashier only (backend tool enforces the same gate).
@@ -596,9 +602,12 @@ let otpPhone = "";
 $("#otpRequestForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   otpPhone = new FormData(e.target).get("phone").toString().replace(/[^\d+]/g, "");
+  const email = (new FormData(e.target).get("email") ?? "").toString().trim();
   showError($("#authError"), "");
   try {
-    const d = await api("/api/auth/otp/request", otpRequestPayload(otpPhone, state.tenantSlug));
+    const d = await api("/api/auth/otp/request", otpRequestPayload(otpPhone, state.tenantSlug, email));
+    const sentNote = $("#otpSentNote");
+    sentNote.hidden = !email; sentNote.textContent = email ? t("emailSent", email) : "";
     $("#otpRequestForm").hidden = true; $("#otpVerifyForm").hidden = false;
     const dev = d?.devOtp;
     const note = $("#devOtpNote");

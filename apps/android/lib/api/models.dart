@@ -707,9 +707,10 @@ class StaffMember {
     this.role = StaffRole.delivery,
     this.status = 'active',
     this.branchId,
+    this.email,
   });
   final String membershipId, status;
-  final String? displayName, phone, branchId;
+  final String? displayName, phone, branchId, email;
   final StaffRole role;
   bool get isActive => status == 'active';
   String get label => displayName ?? phone ?? 'Unnamed staff';
@@ -724,6 +725,7 @@ class StaffMember {
             : roleFromString(_sn(j['role'])),
         status: _s(j['status'], 'active'),
         branchId: _sn(j['branchId']),
+        email: _sn(j['email']),
       );
 }
 

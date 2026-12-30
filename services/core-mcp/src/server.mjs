@@ -23,6 +23,7 @@
 // DATABASE_URL set it uses the pg driver instead (no auto-seed).
 import { createServer } from "node:http";
 import { ApiError, allowDevAuth, verifyToken } from "./auth.mjs";
+import { loginCodeSender, showsTestCodes } from "./login-codes.mjs";
 import { createDb } from "./db.mjs";
 import { seedDemo } from "./seed.mjs";
 import {
@@ -246,6 +247,7 @@ export function createCoreServer(options = {}) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const port = Number(process.env.CORE_MCP_PORT || 8787);
+  loginCodeSender(); // stop now on a bad setting, not at the first login
   const db = await createDb();
   if (db.kind === "pglite" || process.env.RUN_MIGRATIONS === "1") {
     const migrations = await db.migrate();
@@ -264,7 +266,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       console.log(`phones:            ${JSON.stringify(seed.phones)}`);
       console.log(`activation code:   ${seed.activationCode}  (phone ${seed.phones.activationOwner})`);
       console.log(`staff invite code: ${seed.staffInviteCode}  (cashier, phone ${seed.phones.inviteCashier})`);
-      console.log("OTP codes are returned as devOtp by /api/auth/otp/request (ALLOW_DEV_AUTH=1 only).\n");
+      console.log(showsTestCodes()
+        ? "Login codes are shown on screen (ALLOW_DEV_AUTH=1, no LOGIN_CODE_SENDER).\n"
+        : `Login codes are sent by ${loginCodeSender()}.\n`);
     }
   }
   createCoreServer({ db }).listen(port, () =>

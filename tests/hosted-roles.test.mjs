@@ -42,7 +42,7 @@ test("migrate as a non-superuser owner, serve as core_app", { skip: !admin }, as
 
     owner = await createDb({ databaseUrl: as(name, name) });
     const { applied } = await owner.migrate();
-    assert.ok(applied.includes("0007_phase1_core.sql"));
+    assert.ok(applied.includes("0008_login_by_email.sql"));
     const seed = await seedDemo(owner);
 
     await root.exec("ALTER ROLE core_app LOGIN PASSWORD 'test-only'");
@@ -70,7 +70,9 @@ test("migrate as a non-superuser owner, serve as core_app", { skip: !admin }, as
   } finally {
     await core?.close();
     await owner?.close();
-    await root.exec(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+    // No FORCE: Postgres waits up to 5 s for the closing connections, while
+    // FORCE cuts them and the cut surfaces as an error after the test.
+    await root.exec(`DROP DATABASE IF EXISTS ${name}`);
     await root.exec("ALTER ROLE core_app NOLOGIN PASSWORD NULL");
     await root.close();
   }

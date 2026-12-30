@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../api/models.dart';
 import '../state/app_session.dart';
 import '../theme/ruchi_theme.dart';
 import '../widgets/common.dart';
@@ -41,9 +42,8 @@ class ActivationCodeFormatter extends TextInputFormatter {
 /// 3. "Activate" -> POST /api/auth/activation/redeem
 ///    {code, phone, otp, deviceInstallationId}.
 ///    Owner/staff-invite code: OTP consumed, session token returned.
-///    Reusable restaurant/demo code: no token, OTP NOT consumed, so we
-///    immediately POST /api/auth/otp/verify {phone, tenantSlug, code}
-///    with the same OTP to log the existing member in.
+///    Reusable restaurant/demo code: no token; a login code is sent and
+///    the existing member logs in with that.
 class ActivationScreen extends StatefulWidget {
   const ActivationScreen({super.key, required this.session});
   final AppSession session;
@@ -56,6 +56,10 @@ class _ActivationScreenState extends State<ActivationScreen> {
   final _phone = TextEditingController(text: '+91');
   final _code = TextEditingController();
   final _otp = TextEditingController();
+  final _email = TextEditingController();
+  bool _askEmail = false;
+  /// The code was a reusable one: a normal login code finishes it.
+  ActivationResult? _reusable;
   bool _otpSent = false;
   bool _busy = false;
   String? _devOtp;
@@ -72,6 +76,7 @@ class _ActivationScreenState extends State<ActivationScreen> {
     _phone.dispose();
     _code.dispose();
     _otp.dispose();
+    _email.dispose();
     super.dispose();
   }
 
@@ -103,20 +108,24 @@ class _ActivationScreenState extends State<ActivationScreen> {
       final result = await widget.session.api.requestOtp(
         phone: _phoneNumber,
         tenantSlug: _tenantSlug,
+        email: _email.text.trim(),
+        purpose: _reusable == null ? 'activation' : 'login',
       );
       widget.session.settings.tenantSlug = _tenantSlug;
       if (!mounted) return;
       setState(() {
         _otpSent = true;
         _devOtp = result.devOtp;
-        if (result.devOtp != null) _otp.text = result.devOtp!;
+        _otp.text = result.devOtp ?? '';
       });
       showInfo(
           context,
           result.devOtp != null
               ? 'Dev mode OTP filled in below.'
-              : 'OTP sent. It is valid for ${result.expiresInMinutes} minutes.');
+              : codeSentText(_email.text.trim(), result.expiresInMinutes,
+                  activation: _reusable == null));
     } catch (e) {
+      if (mounted && isEmailNeeded(e)) setState(() => _askEmail = true);
       if (mounted) showError(context, e);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -127,12 +136,21 @@ class _ActivationScreenState extends State<ActivationScreen> {
     if (!_validateBasics(needCode: true)) return;
     final otp = _otp.text.trim();
     if (otp.isEmpty) {
-      showInfo(context, 'Enter the OTP sent to your phone.');
+      showInfo(context, 'Enter the OTP you received.');
       return;
     }
     setState(() => _busy = true);
     try {
       final api = widget.session.api;
+      final reusable = _reusable;
+      if (reusable != null) {
+        final auth = await api.verifyOtp(
+            phone: _phoneNumber, tenantSlug: _tenantSlug, code: otp);
+        widget.session
+            .login(auth, tenantSlug: _tenantSlug, demo: reusable.isDemo);
+        await widget.session.loadTenantConfig();
+        return;
+      }
       final result = await api.redeemActivationCode(
         code: normalizeActivationCode(_code.text),
         phone: _phoneNumber,
@@ -144,15 +162,11 @@ class _ActivationScreenState extends State<ActivationScreen> {
         // Owner/staff-invite code: membership minted, already logged in.
         widget.session.login(redeemed, tenantSlug: _tenantSlug);
       } else {
-        // Restaurant/demo code: OTP was not consumed by redeem; verify
-        // it now to log the existing owner/staff member in.
-        final auth = await api.verifyOtp(
-          phone: _phoneNumber,
-          tenantSlug: _tenantSlug,
-          code: otp,
-        );
-        widget.session
-            .login(auth, tenantSlug: _tenantSlug, demo: result.isDemo);
+        // Restaurant/demo code: it opens no account. The person logs in
+        // with a normal login code, which goes to their saved address.
+        _reusable = result;
+        await _requestOtp();
+        return;
       }
       await widget.session.loadTenantConfig();
       // main() routing rebuilds to role home once isLoggedIn.
@@ -209,8 +223,8 @@ class _ActivationScreenState extends State<ActivationScreen> {
               const SizedBox(height: 8),
               const Text(
                 'Enter your restaurant slug, mobile number and the '
-                'activation code given for your restaurant. We send an '
-                'OTP to your phone first; the code alone gives no access '
+                'activation code given for your restaurant. We send '
+                'you a login code (OTP) first; the activation code alone gives no access '
                 'to orders or money.',
                 textAlign: TextAlign.center,
               ),
@@ -254,6 +268,7 @@ class _ActivationScreenState extends State<ActivationScreen> {
                 ),
               ),
               const SizedBox(height: 16),
+              if (_askEmail) LoginEmailField(_email),
               if (!_otpSent)
                 FilledButton(
                   onPressed: _busy ? null : _requestOtp,
@@ -277,7 +292,9 @@ class _ActivationScreenState extends State<ActivationScreen> {
                 const SizedBox(height: 16),
                 FilledButton(
                   onPressed: _busy ? null : _activate,
-                  child: Text(_busy ? 'Activating…' : 'Activate'),
+                  child: Text(_busy
+                      ? 'Please wait…'
+                      : _reusable == null ? 'Activate' : 'Log in'),
                 ),
                 TextButton(
                   onPressed: _busy ? null : _requestOtp,

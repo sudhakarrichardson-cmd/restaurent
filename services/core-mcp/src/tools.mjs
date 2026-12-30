@@ -4,12 +4,13 @@
 // RLS (migrations 0001+0002) enforces tenant/branch/role visibility;
 // this layer enforces tool-level role gates, state machines, money math
 // (packages/contracts quoteCart) and writes audit + status history.
+import { loginCodeSender, normalizeEmail, sendLoginCode, showsTestCodes } from "./login-codes.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { quoteCart } from "../../../packages/contracts/money.mjs";
 import { canTransition } from "../../../packages/contracts/state-machines.mjs";
 import {
   ApiError, OTP_MAX_ATTEMPTS, OTP_REQUEST_LIMIT, OTP_REQUEST_WINDOW_MINUTES,
-  OTP_TTL_MINUTES, allowDevAuth, codeHmac, codePrefix,
+  OTP_TTL_MINUTES, codeHmac, codePrefix,
   deviceCredentialHmac, formatCode, generateCode, generateDeviceCredential,
   generateOtp, normalizeCode, normalizePhone, otpHmac, signToken, verifyToken,
 } from "./auth.mjs";
@@ -309,6 +310,12 @@ async function tenantForAuth(db, input) {
   throw new ApiError("VALIDATION_ERROR", "tenantSlug is required");
 }
 
+async function restaurantName(db, tenantId) {
+  const guest = { tenantId, branchId: null, role: "guest" };
+  const config = await withActor(db, guest, (q) => loadConfig(q, guest));
+  return config.public.name;
+}
+
 export async function otpRequest(db, input = {}) {
   const { phone, purpose = "login" } = input;
   if (!["login", "activation", "invite"].includes(purpose)) {
@@ -316,6 +323,14 @@ export async function otpRequest(db, input = {}) {
   }
   const phoneE164 = normalizePhone(phone);
   const tenant = await tenantForAuth(db, input);
+  const sender = loginCodeSender();
+  if (!sender && !showsTestCodes()) {
+    throw new ApiError("LOGIN_CODES_OFF", "login is not set up yet: no code sender is configured", 503);
+  }
+  if (sender === "email" && !input.email) {
+    throw new ApiError("EMAIL_REQUIRED", "enter your email address to get a login code");
+  }
+  const email = sender === "email" ? normalizeEmail(input.email) : null;
   const code = generateOtp();
   const claims = { tenantId: tenant.tenantId, role: "preauth", phoneE164 };
   // Rate limit + issue in ONE transaction, serialized per
@@ -334,6 +349,21 @@ export async function otpRequest(db, input = {}) {
       [tenant.tenantId, phoneE164, purpose, OTP_REQUEST_WINDOW_MINUTES],
     );
     if (recent[0].n >= OTP_REQUEST_LIMIT) return { rateLimited: true };
+    let send = true;
+    if (email) {
+      await q("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`otp-email:${email}`]);
+      const [{ n }] = await q("SELECT app.recent_codes_to_email($1, $2) AS n",
+        [email, OTP_REQUEST_WINDOW_MINUTES]);
+      if (n >= OTP_REQUEST_LIMIT) return { rateLimited: true };
+      // An existing account gets codes only at its saved email. The caller
+      // is not told, so this cannot be used to look up who has an account.
+      // Activation needs the secret invite code as well, and that code can
+      // finish only an activation, so it may go to a new address.
+      if (purpose === "login") {
+        const [account] = await q("SELECT * FROM app.login_account()");
+        send = !account.has_account || account.email === email;
+      }
+    }
     // Invalidate earlier unconsumed challenges for this phone+purpose.
     await q(
       `UPDATE public.otp_challenge SET consumed_at = now()
@@ -342,12 +372,12 @@ export async function otpRequest(db, input = {}) {
     );
     await q(
       `INSERT INTO public.otp_challenge
-         (tenant_id, phone_e164, purpose, code_hmac, max_attempts, expires_at)
-       VALUES ($1,$2,$3,$4,$5, now() + make_interval(mins => $6))`,
+         (tenant_id, phone_e164, purpose, code_hmac, max_attempts, expires_at, email)
+       VALUES ($1,$2,$3,$4,$5, now() + make_interval(mins => $6), $7)`,
       [tenant.tenantId, phoneE164, purpose, otpHmac(tenant.tenantId, phoneE164, code),
-       OTP_MAX_ATTEMPTS, OTP_TTL_MINUTES],
+       OTP_MAX_ATTEMPTS, OTP_TTL_MINUTES, email],
     );
-    return { rateLimited: false };
+    return { rateLimited: false, send };
   });
   if (outcome.rateLimited) {
     throw new ApiError(
@@ -356,11 +386,15 @@ export async function otpRequest(db, input = {}) {
       429,
     );
   }
-  // The code goes via the OTP provider and is NEVER returned — except on
-  // explicit local-demo opt-in (ALLOW_DEV_AUTH=1), as devOtp + dev_otp
-  // (web reads devOtp, Android reads dev_otp).
-  const result = { sent: true, phone: phoneE164, tenantSlug: tenant.slug, expiresInMinutes: OTP_TTL_MINUTES };
-  if (allowDevAuth()) { result.devOtp = code; result.dev_otp = code; }
+  if (email && outcome.send) {
+    await sendLoginCode({ email, code, minutes: OTP_TTL_MINUTES,
+      restaurant: await restaurantName(db, tenant.tenantId) });
+  }
+  // The code is NEVER returned, except in local test mode with no sender,
+  // as devOtp + dev_otp (web reads devOtp, Android reads dev_otp).
+  const result = { sent: true, sentBy: sender ?? "test", phone: phoneE164,
+    tenantSlug: tenant.slug, expiresInMinutes: OTP_TTL_MINUTES };
+  if (showsTestCodes()) { result.devOtp = code; result.dev_otp = code; }
   return result;
 }
 
@@ -407,9 +441,17 @@ async function consumeOtpCommitted(db, tenantId, phoneE164, code, purposes = ["l
       return { ok: false, status: 401, message: "incorrect OTP" };
     }
     await q("UPDATE public.otp_challenge SET consumed_at = now() WHERE id = $1", [match.id]);
-    return { ok: true };
+    if (match.purpose === "login" && match.email) {
+      // Checked again: the account may have been created since the request.
+      const [account] = await q("SELECT * FROM app.login_account()");
+      if (account.has_account && account.email !== match.email) {
+        return { ok: false, status: 401, message: "incorrect OTP" };
+      }
+    }
+    return { ok: true, email: match.email };
   });
   if (!outcome.ok) throw new ApiError("OTP_INVALID", outcome.message, outcome.status);
+  return outcome.email ?? null;
 }
 
 export async function otpVerify(db, input = {}) {
@@ -427,11 +469,12 @@ export async function otpVerify(db, input = {}) {
     if (binding.invited_phone_e164 && binding.invited_phone_e164 !== phoneE164) {
       throw new ApiError("FORBIDDEN_SCOPE", "this code is bound to a different phone number", 403);
     }
-    await consumeOtpCommitted(db, tenant.tenantId, phoneE164, code, ["login", "activation"]);
+    const email = await consumeOtpCommitted(
+      db, tenant.tenantId, phoneE164, code, ["login", "activation"]);
     return completeActivation(db, binding, pending.code_prefix, pending.code_hmac,
-      pending.device_installation_id, phoneE164);
+      pending.device_installation_id, phoneE164, email);
   }
-  await consumeOtpCommitted(db, tenant.tenantId, phoneE164, code, ["login"]);
+  const email = await consumeOtpCommitted(db, tenant.tenantId, phoneE164, code, ["login"]);
   const claims = { tenantId: tenant.tenantId, role: "preauth", phoneE164 };
   let identity = await db.withClaims(claims, async (q) => {
     const members = await q(
@@ -461,8 +504,9 @@ export async function otpVerify(db, input = {}) {
     await db.withClaims(
       { tenantId: tenant.tenantId, role: "customer", customerId, actorId: customerId },
       (q) => q(
-        "INSERT INTO public.customer (id, tenant_id, phone_e164, language) VALUES ($1,$2,$3,'te')",
-        [customerId, tenant.tenantId, phoneE164],
+        `INSERT INTO public.customer (id, tenant_id, phone_e164, language, email)
+         VALUES ($1,$2,$3,'te',$4)`,
+        [customerId, tenant.tenantId, phoneE164, email],
       ),
     );
     identity = { role: "customer", actorId: customerId, branchId: null, userId: null, customerId };
@@ -492,7 +536,7 @@ async function reserveActivation(db, prefix, hmac, deviceInstallationId) {
 }
 
 // Consume the code exactly once and mint membership + device credential.
-async function completeActivation(db, binding, prefix, hmac, deviceInstallationId, phoneE164) {
+async function completeActivation(db, binding, prefix, hmac, deviceInstallationId, phoneE164, email) {
   const tenantId = binding.tenant_id;
   const role = binding.invite_role;
   const branchId = binding.branch_id ?? null;
@@ -509,9 +553,9 @@ async function completeActivation(db, binding, prefix, hmac, deviceInstallationI
     { ...claimsOf(actor), inviteRole: role },
     async (q) => {
       await q(
-        `INSERT INTO public.membership (id, tenant_id, branch_id, user_id, phone_e164, role)
-         VALUES ($1,$2,$3,$4,$5,$6)`,
-        [membershipId, tenantId, branchId, userId, phoneE164, role],
+        `INSERT INTO public.membership (id, tenant_id, branch_id, user_id, phone_e164, role, email)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [membershipId, tenantId, branchId, userId, phoneE164, role, email],
       );
       await q(
         `INSERT INTO public.device_credential
@@ -597,9 +641,9 @@ export async function redeemActivationCode(db, input = {}) {
     // Reusable codes configure the app to the tenant; no membership minted.
     return { codeType: binding.code_type, tenantId: binding.tenant_id, branchId: binding.branch_id };
   }
-  await consumeOtpCommitted(db, binding.tenant_id, phoneE164,
+  const email = await consumeOtpCommitted(db, binding.tenant_id, phoneE164,
     input.otp ?? input.codeOtp, ["login", "activation"]);
-  return completeActivation(db, binding, prefix, hmac, deviceInstallationId, phoneE164);
+  return completeActivation(db, binding, prefix, hmac, deviceInstallationId, phoneE164, email);
 }
 
 // ------------------------------------------------------------------ reads --
@@ -631,6 +675,8 @@ export async function getTenantConfig(db, actor, input = {}) {
       branchId,
       branches: branches.map((b) => ({ id: b.id, name: b.name, status: b.status })),
       configVersion: config.configVersion,
+      // Tells the login screen whether to ask for an email address too.
+      loginCodeSender: loginCodeSender(),
       public: config.public,
       ...(config.staff ? { staff: config.staff } : {}),
       ...(config.owner ? { owner: config.owner } : {}),
@@ -2150,7 +2196,7 @@ export async function branchTaxSet(db, actor, input = {}) {
 
 const staffRow = (r) => ({
   membershipId: r.id, displayName: r.display_name, phone: r.phone_e164,
-  role: r.role, status: r.status, branchId: r.branch_id,
+  role: r.role, status: r.status, branchId: r.branch_id, email: r.email ?? null,
 });
 
 export async function staffList(db, actor) {
@@ -2172,7 +2218,8 @@ export async function staffUpdate(db, actor, input = {}) {
     throw validationError("status must be active or suspended");
   }
   const displayName = optionalString(input.displayName, "displayName", { max: 80 });
-  if (status === null && displayName === null) throw validationError("nothing to change");
+  const email = input.email == null ? null : normalizeEmail(input.email);
+  if (status === null && displayName === null && email === null) throw validationError("nothing to change");
   return withActor(db, actor, async (q) => {
     const [current] = await q(
       "SELECT * FROM public.membership WHERE tenant_id = $1 AND id = $2 FOR UPDATE",
@@ -2186,11 +2233,12 @@ export async function staffUpdate(db, actor, input = {}) {
     }
     const [row] = await q(
       `UPDATE public.membership SET status = coalesce($3, status),
-              display_name = coalesce($4, display_name)
+              display_name = coalesce($4, display_name), email = coalesce($5, email)
         WHERE tenant_id = $1 AND id = $2 RETURNING *`,
-      [actor.tenantId, id, status, displayName]);
+      [actor.tenantId, id, status, displayName, email]);
     await audit(q, actor, "staff.update", "membership", id,
-      { from: current.status, to: row.status, renamed: displayName !== null });
+      { from: current.status, to: row.status, renamed: displayName !== null,
+        emailChanged: email !== null && email !== current.email });
     return staffRow(row);
   });
 }

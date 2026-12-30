@@ -20,7 +20,7 @@
     "lint": "eslint --config scripts/eslint.config.mjs services/core-mcp packages/contracts scripts tests && node scripts/check.mjs",
     "typecheck": "tsc --noEmit -p scripts/tsconfig.json",
     "demo:seed": "ALLOW_DEV_AUTH=1 node scripts/seed-demo.mjs",
-    "dev:core": "ALLOW_DEV_AUTH=1 node services/core-mcp/src/server.mjs",
+    "dev:core": "ALLOW_DEV_AUTH=1 node --env-file-if-exists=.env services/core-mcp/src/server.mjs",
     "dev:web": "node apps/web/server.mjs",
     "dev:agent": "node services/agent/src/index.mjs",
     "dev:gateway": "node services/gateway/src/index.mjs"

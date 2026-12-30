@@ -115,19 +115,35 @@ class _StaffScreenState extends State<StaffScreen> {
         subtitle: Text([
           prettyState(m.role.name),
           if (m.displayName != null && m.phone != null) m.phone!,
+          if (m.email != null) m.email!,
           if (!m.isActive) 'Access off',
         ].join(' • ')),
         onTap: !canEdit
             ? null
             : () async {
-                final name = await askText(context,
-                    title: 'Name',
-                    label: 'Name shown to staff',
+                final email = await showDialog<bool>(
+                  context: context,
+                  builder: (c) => SimpleDialog(title: Text(m.label), children: [
+                    SimpleDialogOption(
+                        onPressed: () => Navigator.pop(c, false),
+                        child: const Text('Change name')),
+                    SimpleDialogOption(
+                        onPressed: () => Navigator.pop(c, true),
+                        child: const Text('Change login email')),
+                  ]),
+                );
+                if (email == null || !context.mounted) return;
+                final text = await askText(context,
+                    title: email ? 'Login email' : 'Name',
+                    label: email ? 'Login codes go here' : 'Name shown to staff',
                     confirm: 'Save',
-                    initial: m.displayName ?? '');
-                if (name != null) {
-                  await _save(() => widget.session.api
-                      .staffUpdate(m.membershipId, displayName: name));
+                    keyboard: email ? TextInputType.emailAddress : null,
+                    initial: (email ? m.email : m.displayName) ?? '');
+                if (text != null) {
+                  await _save(() => widget.session.api.staffUpdate(
+                      m.membershipId,
+                      displayName: email ? null : text,
+                      email: email ? text : null));
                 }
               },
         trailing: canEdit && m.role != StaffRole.owner

@@ -192,7 +192,7 @@ Nothing below has been done. No project was created and no keys exist.
    or Core request handling.
 3. Apply migrations as the migration owner (Supabase SQL editor / CLI /
    CI migration step): every file in `supabase/migrations/`, `0001` to
-   `0007`, in order. Simplest: run Core once with
+   `0008`, in order. Simplest: run Core once with
    `DATABASE_URL=<migration owner>` and `RUN_MIGRATIONS=1`. The owner need
    not be a superuser (hosted `postgres` is not one);
    `tests/hosted-roles.test.mjs` proves this on real Postgres 16. Verify role creation
@@ -213,9 +213,15 @@ Nothing below has been done. No project was created and no keys exist.
 7. Provision the first real tenant (provisioning job / manual SQL as
    migration owner: tenant + branch + config + owner activation code),
    then the owner redeems the code in the app.
-8. OTP provider + DLT/template paperwork. **Until a provider is connected
-   nobody, staff included, can log in to a hosted Core**: codes are created
-   but nothing sends them (devOtp is `ALLOW_DEV_AUTH=1` local-demo only).
+8. Login codes: set `LOGIN_CODE_SENDER=email` with `SMTP_HOST`,
+   `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `EMAIL_FROM` in Core's
+   secret store. **Without a sender nobody, staff included, can log in to
+   a hosted Core** (`LOGIN_CODES_OFF`); a bad setting stops Core at
+   startup. `whatsapp`, `msg91` and `message_central` are reserved names
+   and not connected; SMS also needs DLT paperwork. Staff need an email
+   saved (`staff_update {email}`, or typed at activation). A customer
+   first created by a phone order has none, so cannot use email login
+   until one is saved; there is no screen for that yet.
 
 ## Unrun / known gaps
 

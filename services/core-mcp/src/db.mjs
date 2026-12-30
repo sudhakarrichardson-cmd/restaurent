@@ -274,6 +274,9 @@ class PgDb {
     // Money columns are bigint paise; values fit in JS safe integers.
     pg.types.setTypeParser(20, (v) => Number(v));
     this.pool = new pg.Pool({ connectionString: this.url, max: 10 });
+    // The database may drop an idle connection (restart, failover). The pool
+    // replaces it; without this handler the event would stop the whole server.
+    this.pool.on("error", (err) => console.error(`database connection lost: ${err.code ?? "unknown"}`));
     return this;
   }
 

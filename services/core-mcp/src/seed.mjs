@@ -6,6 +6,7 @@
 // core_app request operation, see migration 0001). Idempotent: re-running
 // against an existing demo tenant is a no-op unless { force: true }.
 import { randomUUID } from "node:crypto";
+import { normalizeEmail } from "./login-codes.mjs";
 import { ApiError, allowDevAuth, codeHmac, codePrefix, formatCode, generateCode } from "./auth.mjs";
 
 export const DEMO_SLUG = "demo-dosa-house";
@@ -168,6 +169,11 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
       [delivery2Id, tenantId, branchId, randomUUID(), DEMO_PHONES.delivery2],
     );
     memberships.delivery2 = delivery2Id;
+    // Testing real login emails: one mailbox for every demo staff phone.
+    if (process.env.DEMO_LOGIN_EMAIL) {
+      await q("UPDATE public.membership SET email = $2 WHERE tenant_id = $1",
+        [tenantId, normalizeEmail(process.env.DEMO_LOGIN_EMAIL)]);
+    }
 
     const sessionIds = {};
     for (const [i, [name, starts, ends]] of SESSIONS.entries()) {

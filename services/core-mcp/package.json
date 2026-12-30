@@ -7,5 +7,8 @@
     "dev": "node src/server.mjs",
     "start": "node src/server.mjs"
   },
-  "description": "Core tools API (vertical slice): OTP/activation auth, menu/cart/order tools, forced RLS via core_app claims. PGlite local, pg hosted."
+  "description": "Core tools API (vertical slice): OTP/activation auth, menu/cart/order tools, forced RLS via core_app claims. PGlite local, pg hosted.",
+  "dependencies": {
+    "nodemailer": "11.4.1"
+  }
 }

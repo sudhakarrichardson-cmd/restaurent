@@ -136,10 +136,17 @@ class RestaurantApi {
   Future<OtpRequestResult> requestOtp({
     required String phone,
     required String tenantSlug,
+    String email = '',
+    String purpose = 'login',
   }) async =>
       OtpRequestResult.fromJson(await _post(
         '/api/auth/otp/request',
-        {'phone': phone, 'tenantSlug': tenantSlug},
+        {
+          'phone': phone,
+          'tenantSlug': tenantSlug,
+          'purpose': purpose,
+          if (email.isNotEmpty) 'email': email,
+        },
         auth: false,
       ));
 
@@ -267,11 +274,12 @@ class RestaurantApi {
       parseStaff(await tool('staff_list'));
 
   Future<void> staffUpdate(String membershipId,
-          {String? status, String? displayName}) =>
+          {String? status, String? displayName, String? email}) =>
       tool('staff_update', {
         'membershipId': membershipId,
         if (status != null) 'status': status,
         if (displayName != null) 'displayName': displayName,
+        if (email != null) 'email': email,
       });
 
   Future<StaffInvite> staffInvite(String phone, String role) async =>
