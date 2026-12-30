@@ -15,7 +15,7 @@
     "packages/contracts"
   ],
   "scripts": {
-    "test": "ALLOW_DEV_AUTH=1 node --test tests/*.test.mjs packages/contracts/*.test.mjs",
+    "test": "ALLOW_DEV_AUTH=1 node --test tests/*.test.mjs packages/contracts/*.test.mjs apps/web/*.test.mjs",
     "test:rls": "node scripts/run-rls.mjs",
     "lint": "eslint --config scripts/eslint.config.mjs services/core-mcp packages/contracts scripts tests && node scripts/check.mjs",
     "typecheck": "tsc --noEmit -p scripts/tsconfig.json",

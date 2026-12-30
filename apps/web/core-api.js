@@ -39,7 +39,7 @@
 //   "cash_on_delivery" | "upi_on_delivery" | "pay_at_counter".
 
 export class ApiError extends Error {
-  constructor(msg, code) { super(msg); this.code = code; }
+  constructor(msg, code, details) { super(msg); this.code = code; this.details = details; }
 }
 
 const paise = (v) => (typeof v === "number" && Number.isFinite(v) ? v / 100 : undefined);
@@ -80,10 +80,12 @@ export const paymentChoiceEnabled = (orderType, choice, enabledMethods) =>
   paymentMethodFor(orderType, choice, enabledMethods) !== null;
 
 export const orderPlacePayload = ({ lines, orderType, paymentMethod, address,
-  customerName, slotId, idempotencyKey }) => ({
+  customerName, slotId, idempotencyKey, expectedTotalPaise }) => ({
   lines, orderType, paymentMethod,
   ...(orderType === "delivery" && address ? { address } : {}),
   customerName,
+  // The total the customer saw; Core answers PRICE_CHANGED if it moved.
+  ...(Number.isInteger(expectedTotalPaise) ? { expectedTotalPaise } : {}),
   ...(slotId ? { slotId } : {}),
   idempotencyKey, channel: "web",
 });
@@ -141,6 +143,7 @@ export function normConfig(d = {}, tenantSlug = "") {
     branches: (d.branches ?? []).map((b) => ({
       id: b.id, name: b.name, status: b.status ?? "active",
     })),
+    webOrdering: pub.modules?.web_ordering !== false,
     paymentMethods: pub.payment_methods ?? ["cash_on_delivery", "upi_on_delivery", "pay_at_counter"],
     deliveryEnabled: orderTypes.length ? orderTypes.includes("delivery") : true,
     pickupEnabled: orderTypes.length ? orderTypes.includes("takeaway") : true,
@@ -148,7 +151,7 @@ export function normConfig(d = {}, tenantSlug = "") {
       ? scheduled.enabled !== false : scheduled !== false,
     minOrder: paise(pub.minimum_order_paise),
     freeAbove: paise(delivery.free_above_paise),
-    deliveryCharge: paise(delivery.bands?.[0]?.charge_paise),
+    deliveryCharge: paise(delivery.flat_charge_paise ?? delivery.bands?.[0]?.charge_paise),
     radiusKm: delivery.radius_km,
     gstEnabled: gst.enabled,
     pricesIncludeTax: gst.prices_include_tax,
@@ -191,7 +194,7 @@ export function normQuote(d = {}) {
     freeDeliveryApplied: q.delivery?.free_delivery_applied === true,
     cgst: paise(q.cgst_total_paise), sgst: paise(q.sgst_total_paise),
     igst: paise(q.igst_total_paise), gst: paise(q.tax_total_paise),
-    total: paise(q.grand_total_paise),
+    total: paise(q.grand_total_paise), totalPaise: q.grand_total_paise,
     gstEnabled: q.gst_enabled, pricesIncludeTax: q.prices_include_tax,
   };
 }
@@ -204,7 +207,7 @@ export function normSlot(s = {}) {
     bookable: s.isBookable === true };
 }
 const localDateStr = (v) => { const d = new Date(v);
-  return Number.isNaN(d) ? "" : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  return Number.isNaN(d.getTime()) ? "" : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 // Backend returns every future open slot (no date input) — the date chips
 // must filter client-side or tomorrow's slots appear under "Today".
 export const slotsForDate = (slots, dateStr) =>
@@ -218,6 +221,8 @@ export function normOrder(d = {}) {
     paymentState: d.paymentState,
     total: paise(d.collectAmountPaise) ?? paise(d.totalPaise),
     scheduledFor: d.scheduledFor ?? null,
+    invoiceNumber: d.invoice?.number ?? null,
+    gstin: d.invoice?.seller?.gstin ?? null,
     lines: (d.items ?? []).map((l) => ({
       name: l.name ?? "Item", qty: l.qty ?? 1,
       sub: [l.variantName, ...(l.addons ?? []).map((a) => a.name), l.note]
@@ -249,7 +254,7 @@ export function createCoreClient({ fetchImpl, getToken, isSample, sampleTool, sa
       const code = json.error?.code || res.status;
       if (code === "CORE_UNREACHABLE" || [502, 503, 504].includes(res.status))
         throw new ApiError("network", "NETWORK");
-      throw new ApiError(json.error?.message || `Request failed (${res.status})`, code);
+      throw new ApiError(json.error?.message || `Request failed (${res.status})`, code, json.error?.details);
     }
     if (!res.ok) throw new ApiError(json?.error?.message || json?.message || `Request failed (${res.status})`, res.status);
     return json;

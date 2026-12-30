@@ -326,3 +326,21 @@ test("manual order payload: staff entry shape, role gate, no prices", () => {
   assert.deepEqual(anon.customer, {});
   assert.equal(anon.entrySurface, "web_console");
 });
+
+test("hardening: CSP without inline script, body limit, no internal address leaks", async () => {
+  const page = await fetch(base + "/");
+  assert.match(page.headers.get("content-security-policy"), /script-src 'self';/);
+  for (const file of ["index.html", "app.js"]) {
+    const text = await (await fetch(`${base}/${file}`)).text();
+    assert.doesNotMatch(text, /\son[a-z]+="/, `${file} has an inline handler the CSP would block`);
+  }
+  const big = await fetch(base + "/api/tools/order_place",
+    { method: "POST", body: "x".repeat(1_000_001) });
+  assert.equal(big.status, 413);
+  const dead = `http://127.0.0.1:${deadWeb.address().port}`;
+  for (const res of [await fetch(dead + "/health"),
+    await fetch(dead + "/api/tools/menu_browse", { method: "POST", body: "{}" })]) {
+    assert.doesNotMatch(await res.text(), /127\.0\.0\.1/);
+  }
+  assert.equal((await fetch(base + "/%E0%A4%A")).status, 400);
+});
