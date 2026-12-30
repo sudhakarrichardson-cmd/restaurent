@@ -240,6 +240,23 @@ BEGIN
      ORDER BY m.display_name NULLS LAST, m.created_at;
 END $$;
 
+-- ----------------------------------------------------------------------------
+-- KOT: the order-level kitchen note ("no onion", allergy) was stored but never
+-- shown to the kitchen. Appended column; still price- and contact-free.
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE VIEW public.chef_kot_view WITH (security_barrier = true) AS
+SELECT o.id AS order_id, o.tenant_id, o.branch_id, o.order_number,
+       o.order_type, o.state, o.scheduled_for, o.created_at,
+       oi.id AS order_item_id, oi.item_name_snapshot,
+       oi.variant_name_snapshot, oi.addons_snapshot, oi.qty, oi.notes,
+       o.notes AS order_notes
+FROM public.orders o
+JOIN public.order_item oi ON oi.order_id = o.id AND oi.tenant_id = o.tenant_id
+WHERE o.tenant_id = app.tenant_id()
+  AND app.role() IN ('chef','owner','manager','cashier')
+  AND app.branch_ok(o.branch_id)
+  AND o.state IN ('accepted','preparing','ready');
+
 ALTER FUNCTION app.issue_order_invoice(uuid) OWNER TO app_definer;
 ALTER FUNCTION app.release_due_scheduled(integer) OWNER TO app_definer;
 ALTER FUNCTION app.actor_is_active() OWNER TO app_definer;

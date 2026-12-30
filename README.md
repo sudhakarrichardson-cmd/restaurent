@@ -35,7 +35,7 @@ project, no real secrets yet (owner STOP steps in that doc).
 ## Structure
 
 ```
-apps/android/       Flutter owner/staff app (placeholder; SDK not on this VM)
+apps/android/       Flutter owner/staff app (owner, manager, cashier, chef, delivery)
 apps/web/           Customer web (+ minimal owner web later) — static hello now
 services/core-mcp/  Core tools API: the ONLY business writer (MCP transport later)
 services/agent/     Agent runtime: orchestrator + 8 specialists (Phase 2)
@@ -77,8 +77,8 @@ is typechecked against `packages/contracts/types.d.ts`. With
 against hosted Postgres instead of local PGlite (identical SQL; hosted
 setup is an owner STOP step — `docs/phase-0/close-out-and-slice.md`).
 
-Android: Flutter SDK is **not installed on this VM**; `apps/android/`
-commands for the owner machine are in `apps/android/README.md`.
+Android: see `apps/android/README.md`. CI builds an installable test APK
+(artifact `staff-app-test-build`) on every pull request.
 
 ## Phase 0 vs the first slice
 
@@ -91,6 +91,13 @@ commands for the owner machine are in `apps/android/README.md`.
   Deferred: WhatsApp/Telegram, agents/voice, online payment, inventory,
   employee, reservations, offline, wizard/billing, full console, MCP
   transport.
+
+- **Phase 1 (`0007_phase1_core.sql`):** GST invoices numbered at
+  acceptance, owner settings and module switches (`config_update`), staff
+  invites and suspension, activity list (`audit_list`), scheduled orders
+  released to the kitchen, request limits, web ordering hardening, full
+  staff app with Bluetooth printing. Not done: hosted Supabase, an OTP
+  sender, a test on a physical printer.
 
 ## Secrets
 

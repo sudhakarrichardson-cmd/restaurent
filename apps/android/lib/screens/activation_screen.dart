@@ -169,9 +169,8 @@ class _ActivationScreenState extends State<ActivationScreen> {
       builder: (c) => AlertDialog(
         title: const Text('Scan QR code'),
         content: const Text(
-            'QR scanning is not bundled yet (no camera plugin dependency in '
-            'this slice). Type the 16-character code printed under the QR. '
-            'Scanner plugin is added at packaging time — see README.'),
+            'Scanning is not available yet. Type the 16-character code '
+            'printed under the QR code.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(c), child: const Text('OK')),
@@ -189,7 +188,7 @@ class _ActivationScreenState extends State<ActivationScreen> {
           IconButton(
             icon: const Icon(Icons.settings),
             tooltip: 'Server settings',
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (_) => SettingsScreen(session: widget.session))),
           ),
         ],
@@ -216,6 +215,13 @@ class _ActivationScreenState extends State<ActivationScreen> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 28),
+              if (widget.session.signedOutMessage != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Text(widget.session.signedOutMessage!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: RuchiTokens.danger)),
+                ),
               TextField(
                 controller: _slug,
                 autocorrect: false,
@@ -288,7 +294,7 @@ class _ActivationScreenState extends State<ActivationScreen> {
               TextButton(
                 onPressed: _busy
                     ? null
-                    : () => Navigator.of(context).push(MaterialPageRoute(
+                    : () => Navigator.of(context).push(MaterialPageRoute<void>(
                         builder: (_) =>
                             OtpScreen(session: widget.session))),
                 child: const Text('Already activated? Log in with OTP'),

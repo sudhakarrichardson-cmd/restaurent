@@ -1,7 +1,7 @@
-# CI/CD + observability — Phase 0 skeleton
+# CI/CD + observability — plan
 
 Design refs: §18.9 step 8, §8.9 (Supabase), §13.6 (data policy),
-§6.3 (testing). Status: **plan + CI skeleton only**. Nothing is deployed,
+§6.3 (testing). Status: **CI runs; deployment is a plan only**. Nothing is deployed,
 no hosting/Supabase project exists yet, no secrets are stored anywhere.
 
 ## Environments / topology
@@ -24,38 +24,14 @@ ap-south-1); this doc does not sign up for anything.
 
 ## CI pipeline (.github/workflows/ci.yml)
 
-Jobs on push-to-main / PR: `lint`, `typecheck`, `unit`, `contract`, `rls`,
-`secret-scan`. Phase 0 honesty notes:
+On every pull request and push to main:
 
-- `lint`/`typecheck` currently run zero-dependency stand-ins
-  (`scripts/check.mjs`: JS syntax, JSON/YAML sanity, secret tripwire).
-  At Phase 0 exit they become ESLint + `tsc --noEmit` (strict) after
-  `npm ci` with the pinned lockfile. Job names do not change.
-- `unit` runs root `npm test`, which includes the smoke tests **and**
-  the contract pack suite. `contract` additionally runs
-  `node --test packages/contracts/*.test.mjs` on its own so contract
-  failures are unambiguous in the job list.
-- `rls` runs the real isolation suite against a disposable
-  `postgres:16` **service container** in CI: it applies
-  `supabase/migrations/0001_phase0_core.sql` and runs
-  `supabase/tests/rls_isolation_test.sql` via
-  `supabase/tests/run_rls_tests.sh` with a local-only `DATABASE_URL`
-  (cross-tenant denial as anon/customer/staff/owner, margin-scope
-  denial, chef/delivery transition functions). **Unrun until the repo
-  is pushed to GitHub** — the YAML is written, no CI run has happened.
-- `secret-scan` is a real grep-based scan that **fails the job** on
-  live-key shapes (private-key blocks, GitHub/AWS/live API key patterns,
-  JWT-shaped service keys) anywhere in the tree except the two files
-  that define the patterns (`scripts/check.mjs`, the workflow itself);
-  the check.mjs tripwire also runs in `lint`. Gitleaks can replace/
-  augment it later if licensing allows. A leaked secret = rotate first,
-  then purge history — never just delete the line.
-- Android: `flutter analyze` + `flutter test` job is added when the
-  Flutter project is generated on an SDK machine (SDK absent on build VM).
-- Error/boundary cases are part of the test run (§6.3), not an extra:
-  slot race (`SLOT_FULL`), duplicate-order idempotency, staff token calling
-  cost tools refused, stale-price quote rejection join the suite in the
-  slice.
+- `node`: lint, typecheck, `npm test` (unit, contract, web), RLS on PGlite.
+- `postgres`: all migrations as a non-superuser owner, then Core as
+  `core_app` with concurrent accepts, on a `postgres:16` service.
+- `android`: analyze, unit tests, the Phase 1 demo through the app's screens
+  against a real Core, and a debug APK kept 14 days as an artifact.
+- `secrets`: fails on live-looking keys.
 
 ## CD / release
 

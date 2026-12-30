@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:rls
+
+  # The same database code on real Postgres, with a login that is not a
+  # superuser, as on hosted Supabase.
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: ci-only }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node --test tests/hosted-roles.test.mjs
+        env:
+          ALLOW_DEV_AUTH: "1"
+          TEST_PG_SUPERUSER_URL: postgres://postgres:ci-only@127.0.0.1:5432/postgres
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Install Flutter
+        run: |
+          git clone --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: npm ci
+      - run: flutter pub get --enforce-lockfile
+        working-directory: apps/android
+      - run: flutter analyze --no-fatal-infos
+        working-directory: apps/android
+      - run: flutter test
+        working-directory: apps/android
+      - name: Full demo through the app screens and a real Core
+        run: |
+          npm run -s dev:core > "$RUNNER_TEMP/core.log" 2>&1 &
+          curl -sf --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8787/health
+          cd apps/android
+          CORE_URL=http://127.0.0.1:8787 flutter test test/core_flow_test.dart
+      - run: flutter build apk --debug
+        working-directory: apps/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: staff-app-test-build
+          path: apps/android/build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 14
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: No live-looking keys in the repository
+        run: |
+          if grep -rInE '(sk-live|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----)' . \
+            --exclude-dir=.git --exclude=check.mjs --exclude=ci.yml; then exit 1; fi

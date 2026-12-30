@@ -1,5 +1,8 @@
 # No flutter_lints include (zero-dependency pubspec, offline pub get).
 analyzer:
+  exclude:
+    - build/**
+    - android/**
   language:
     strict-casts: true
     strict-inference: true

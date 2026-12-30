@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../api/models.dart';
-import '../printer/receipts.dart';
 import '../state/app_session.dart';
 import '../theme/ruchi_theme.dart';
 import '../widgets/common.dart';
+import 'cashier_screen.dart' show printKot;
 
 /// Chef KOT queue — Kitchen dark mode, price-free by schema + by UI.
 /// Big type, 64dp action targets for wet/steam kitchen use.
@@ -16,51 +16,38 @@ class ChefScreen extends StatefulWidget {
 }
 
 class _ChefScreenState extends State<ChefScreen> {
-  late Future<List<KotOrder>> _future;
-
-  @override
-  void initState() {
-    super.initState();
-    _future = widget.session.api.kotList();
-  }
-
-  Future<void> _refresh() async {
-    setState(() => _future = widget.session.api.kotList());
-    await _future.catchError((_) => <KotOrder>[]);
-  }
+  final _view = GlobalKey<LiveViewState<List<KotOrder>>>();
+  final Set<String> _busy = {};
 
   Future<void> _update(KotOrder order, String state) async {
+    if (!_busy.add(order.orderId)) return;
+    setState(() {});
     try {
       await widget.session.api.orderKitchenUpdate(order.orderId, state);
-      if (mounted) {
-        showInfo(context,
-            'Order ${order.orderNumber} → ${prettyState(state)}');
-      }
-      await _refresh();
     } catch (e) {
       if (mounted) showError(context, e);
+    } finally {
+      await _view.currentState?.refresh();
+      _busy.remove(order.orderId);
+      if (mounted) setState(() {});
     }
-  }
-
-  Future<void> _printKot(KotOrder order) async {
-    final kot = KotDocument.fromKotOrder(order,
-        tenantName: widget.session.tenantName);
-    await printOrPreview(context,
-        session: widget.session,
-        title: 'KOT ${order.orderNumber}',
-        previewText: kot.toText(),
-        bytes: kot.toBytes());
   }
 
   @override
   Widget build(BuildContext context) {
     return Theme(
       data: ruchiKitchenTheme(),
-      child: AsyncList<KotOrder>(
-        future: _future,
-        onRefresh: _refresh,
-        emptyMessage: 'No kitchen orders. Kitchen is clear.',
-        itemBuilder: (context, order) => Card(
+      child: LiveView<List<KotOrder>>(
+        key: _view,
+        tick: widget.session.tick,
+        // Ready orders are the counter's job; the kitchen is done with them.
+        load: () async => (await widget.session.api.kotList())
+            .where((o) => o.state != 'ready')
+            .toList(),
+        builder: (context, orders) => liveList(
+          orders,
+          empty: 'No kitchen orders. Kitchen is clear.',
+          (context, order) => Card(
           color: RuchiTokens.kitchenSurface,
           margin: const EdgeInsets.only(bottom: 12),
           child: Padding(
@@ -78,7 +65,7 @@ class _ChefScreenState extends State<ChefScreen> {
                 ]),
                 Text(
                     '${prettyState(order.orderType)}'
-                    '${order.scheduledFor != null ? ' • Scheduled ${order.scheduledFor}' : ''}',
+                    '${order.scheduledFor != null ? ' • For ${formatWhen(order.scheduledFor)}' : ''}',
                     style: const TextStyle(
                         color: RuchiTokens.kitchenMuted, fontSize: 16)),
                 const Divider(height: 24),
@@ -98,14 +85,22 @@ class _ChefScreenState extends State<ChefScreen> {
                             color: RuchiTokens.kitchenAccent)),
                   const SizedBox(height: 6),
                 ],
+                if (order.note != null)
+                  Text('NOTE: ${order.note}',
+                      style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: RuchiTokens.kitchenAccent)),
                 const SizedBox(height: 8),
                 Row(children: [
                   Expanded(
                     child: FilledButton(
                       style: FilledButton.styleFrom(
                           minimumSize: const Size.fromHeight(64)),
-                      onPressed: () => _update(order,
-                          order.state == 'accepted' ? 'preparing' : 'ready'),
+                      onPressed: _busy.contains(order.orderId)
+                          ? null
+                          : () => _update(order,
+                              order.state == 'accepted' ? 'preparing' : 'ready'),
                       child: Text(
                           order.state == 'accepted'
                               ? 'Start preparing'
@@ -119,14 +114,14 @@ class _ChefScreenState extends State<ChefScreen> {
                     iconSize: 30,
                     constraints: const BoxConstraints(
                         minWidth: 64, minHeight: 64),
-                    onPressed: () => _printKot(order),
+                    onPressed: () => printKot(context, widget.session, order),
                     icon: const Icon(Icons.print),
                   ),
                 ]),
               ],
             ),
           ),
-        ),
+        )),
       ),
     );
   }

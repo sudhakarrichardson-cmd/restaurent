@@ -191,10 +191,11 @@ Nothing below has been done. No project was created and no keys exist.
    secret store for named background jobs only — never in app/web/agent
    or Core request handling.
 3. Apply migrations as the migration owner (Supabase SQL editor / CLI /
-   CI migration step): `0001`, `0002`, then `0003`, in order. (If Core
-   later boots with `RUN_MIGRATIONS=1` as the migration owner, its
-   `schema_migrations` tracking adopts 0001–0003 via marker objects
-   instead of replaying them.) Verify role creation
+   CI migration step): every file in `supabase/migrations/`, `0001` to
+   `0007`, in order. Simplest: run Core once with
+   `DATABASE_URL=<migration owner>` and `RUN_MIGRATIONS=1`. The owner need
+   not be a superuser (hosted `postgres` is not one);
+   `tests/hosted-roles.test.mjs` proves this on real Postgres 16. Verify role creation
    (`core_app`, `app_definer` NOLOGIN NOBYPASSRLS) succeeded; if hosted
    privileges reject parts, provision via the approved ops path with the
    same attributes — never weaken to `service_role` for requests.
@@ -203,21 +204,23 @@ Nothing below has been done. No project was created and no keys exist.
 5. Set Core secrets: `CORE_TOKEN_SECRET`, `ACTIVATION_CODE_PEPPER`
    (required — dev defaults exist only under explicit `ALLOW_DEV_AUTH=1`,
    which must never be set in a deployed environment),
-   `NODE_ENV=production`, `CORE_CORS_ORIGINS` for the web origin.
+   `NODE_ENV=production`, `CORE_CORS_ORIGINS` for the web origin,
+   `CORE_TRUSTED_PROXIES` (number of proxies in front of Core, so request
+   limits count real client addresses).
 6. Run `DATABASE_URL=<disposable-or-staging> npm run test:rls` against a
    staging/disposable database (the suite seeds/deletes its own tenants;
    never point it at production data).
 7. Provision the first real tenant (provisioning job / manual SQL as
    migration owner: tenant + branch + config + owner activation code),
    then the owner redeems the code in the app.
-8. OTP provider + DLT/template paperwork before real customer OTPs
-   (devOtp path is `ALLOW_DEV_AUTH=1` local-demo only).
+8. OTP provider + DLT/template paperwork. **Until a provider is connected
+   nobody, staff included, can log in to a hosted Core**: codes are created
+   but nothing sends them (devOtp is `ALLOW_DEV_AUTH=1` local-demo only).
 
 ## Unrun / known gaps
 
-- Hosted Supabase apply + `pg` driver path against a real server: unrun
-  (no server on this VM; PGlite runs the identical SQL, and the RLS suite
-  passes there). CI on GitHub: unrun (push is the owner's/parent's step).
+- Hosted Supabase itself: unrun. The `pg` driver path, all migrations as a
+  non-superuser owner and the RLS suite pass on a real Postgres 16.
 - MCP Streamable HTTP transport (`POST /mcp`): 501 by design; agent
   runtime must use `/api/tools` until the MCP SDK phase.
 - OTP delivery provider, WhatsApp/Telegram gateways, online payment,

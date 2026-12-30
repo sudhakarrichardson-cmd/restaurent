@@ -43,6 +43,24 @@ String formatPaise(int paise) {
   return '${neg ? '-' : ''}Rs.$grouped.$rem';
 }
 
+/// Server UTC timestamp -> "30 Dec, 7:30 PM" on the phone's clock.
+String formatWhen(String? iso, {bool year = false}) {
+  final t = iso == null ? null : DateTime.tryParse(iso)?.toLocal();
+  if (t == null) return iso ?? '';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug',
+    'Sep', 'Oct', 'Nov', 'Dec'];
+  final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
+  return '${t.day} ${months[t.month - 1]}${year ? ' ${t.year}' : ''}, '
+      '$h:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}';
+}
+
+/// Rupees typed by a person -> integer paise; null when not a valid amount.
+int? parseRupees(String text) {
+  final m = RegExp(r'^(\d{1,7})(?:\.(\d{1,2}))?$').firstMatch(text.trim());
+  if (m == null) return null;
+  return int.parse(m[1]!) * 100 + int.parse((m[2] ?? '').padRight(2, '0'));
+}
+
 /// "out_for_delivery" -> "Out for delivery"
 String prettyState(String state) {
   final words = state.replaceAll('_', ' ');
@@ -256,7 +274,9 @@ class QueueItem {
     this.variantName,
     this.addonNames = const [],
     this.note,
+    this.hsnSac,
   });
+  final String? hsnSac;
   final String name;
   final int qty;
   final int unitPricePaise;
@@ -277,8 +297,37 @@ class QueueItem {
             .map((a) => _s(a['name']))
             .where((n) => n.isNotEmpty)
             .toList(),
+        hsnSac: _sn(j['hsnSac']),
         note: _sn(j['note']),
       );
+}
+
+/// GST invoice issued at acceptance: number, type (tax_invoice /
+/// bill_of_supply) and the seller details frozen on it.
+class InvoiceInfo {
+  const InvoiceInfo({
+    required this.number,
+    required this.type,
+    this.issuedAt,
+    this.sellerName,
+    this.sellerAddress,
+    this.gstin,
+  });
+  final String number, type;
+  final String? issuedAt, sellerName, sellerAddress, gstin;
+
+  static InvoiceInfo? fromJson(Object? v) {
+    if (v is! Map) return null;
+    final j = _map(v), seller = _map(j['seller']);
+    return InvoiceInfo(
+      number: _s(j['number']),
+      type: _s(j['type']),
+      issuedAt: _sn(j['issuedAt']),
+      sellerName: _sn(seller['legalName']),
+      sellerAddress: _sn(seller['address']),
+      gstin: _sn(seller['gstin']),
+    );
+  }
 }
 
 /// order_queue row (orderSummary + items). [quote] is the stored
@@ -302,7 +351,14 @@ class QueueOrder {
     this.scheduledFor,
     this.createdAt,
     this.quote,
+    this.branchId,
+    this.assignedDeliveryId,
+    this.note,
+    this.stateReason,
+    this.invoice,
   });
+  final String? branchId, assignedDeliveryId, note, stateReason;
+  final InvoiceInfo? invoice;
   final String orderId;
   final int orderNumber;
   final String state, paymentState, orderType, channel;
@@ -331,6 +387,11 @@ class QueueOrder {
         scheduledFor: _sn(j['scheduledFor']),
         createdAt: _sn(j['createdAt']),
         quote: j['quote'] is Map ? _map(j['quote']) : null,
+        branchId: _sn(j['branchId']),
+        assignedDeliveryId: _sn(j['assignedDeliveryId']),
+        note: _sn(j['note']),
+        stateReason: _sn(j['stateReason']),
+        invoice: InvoiceInfo.fromJson(j['invoice']),
       );
 }
 
@@ -371,7 +432,11 @@ class KotOrder {
     required this.items,
     this.scheduledFor,
     this.createdAt,
+    this.note,
   });
+
+  /// Order-level kitchen note (allergies, "no onion").
+  final String? note;
   final String orderId;
   final int orderNumber;
   final String state, orderType;
@@ -386,6 +451,7 @@ class KotOrder {
         items: _list(j['items']).map(KotItem.fromJson).toList(),
         scheduledFor: _sn(j['scheduledFor']),
         createdAt: _sn(j['createdAt']),
+        note: _sn(j['note']),
       );
 }
 
@@ -631,3 +697,104 @@ class ManualOrderResult {
         customerId: _sn(j['customerId']),
       );
 }
+
+/// delivery_staff_list row; staff_list rows also carry role/status/phone.
+class StaffMember {
+  const StaffMember({
+    required this.membershipId,
+    this.displayName,
+    this.phone,
+    this.role = StaffRole.delivery,
+    this.status = 'active',
+    this.branchId,
+  });
+  final String membershipId, status;
+  final String? displayName, phone, branchId;
+  final StaffRole role;
+  bool get isActive => status == 'active';
+  String get label => displayName ?? phone ?? 'Unnamed staff';
+
+  factory StaffMember.fromJson(Json j) => StaffMember(
+        membershipId: _s(j['membershipId']),
+        displayName: _sn(j['displayName']),
+        phone: _sn(j['phone']) ??
+            (j['phoneLast4'] == null ? null : 'Phone ending ${j['phoneLast4']}'),
+        role: j['role'] == null
+            ? StaffRole.delivery
+            : roleFromString(_sn(j['role'])),
+        status: _s(j['status'], 'active'),
+        branchId: _sn(j['branchId']),
+      );
+}
+
+/// create_staff_invite result. The code is shown once and never again.
+class StaffInvite {
+  const StaffInvite(this.code, this.phone, this.role, this.expiresAt);
+  final String code, phone, role;
+  final String? expiresAt;
+  factory StaffInvite.fromJson(Json j) => StaffInvite(
+      _s(j['code']), _s(j['phone']), _s(j['role']), _sn(j['expiresAt']));
+}
+
+/// branch_tax_list row; empty until the owner fills it in.
+class BranchTax {
+  const BranchTax({
+    required this.branchId,
+    required this.branchName,
+    this.legalName,
+    this.address,
+    this.gstin,
+    this.scheme = 'regular',
+    this.invoicePrefix,
+  });
+  final String branchId, branchName, scheme;
+  final String? legalName, address, gstin, invoicePrefix;
+
+  factory BranchTax.fromJson(Json j) => BranchTax(
+        branchId: _s(j['branchId']),
+        branchName: _s(j['branchName']),
+        legalName: _sn(j['legalName']),
+        address: _sn(j['address']),
+        gstin: _sn(j['gstin']),
+        scheme: _s(j['scheme'], 'regular'),
+        invoicePrefix: _sn(j['invoicePrefix']),
+      );
+}
+
+/// audit_list row (owner only).
+class AuditEntry {
+  const AuditEntry({
+    required this.id,
+    required this.at,
+    required this.action,
+    required this.detail,
+    this.actorRole,
+    this.actorName,
+  });
+  final String id, at, action;
+  final String? actorRole, actorName;
+  final Json detail;
+
+  factory AuditEntry.fromJson(Json j) => AuditEntry(
+        id: _s(j['id']),
+        at: _s(j['at']),
+        action: _s(j['action']),
+        detail: _map(j['detail']),
+        actorRole: _sn(j['actorRole']),
+        actorName: _sn(j['actorName']),
+      );
+}
+
+class AuditPage {
+  const AuditPage(this.entries, this.nextCursor);
+  final List<AuditEntry> entries;
+  final String? nextCursor;
+  factory AuditPage.fromJson(Json j) => AuditPage(
+      _list(j['entries']).map(AuditEntry.fromJson).toList(),
+      _sn(j['nextCursor']));
+}
+
+List<StaffMember> parseStaff(Json j) =>
+    _list(j['staff']).map(StaffMember.fromJson).toList();
+List<BranchTax> parseBranchTax(Json j) =>
+    _list(j['branches']).map(BranchTax.fromJson).toList();

@@ -1656,7 +1656,8 @@ export async function kotList(db, actor) {
         byOrder.set(r.order_id, {
           orderId: r.order_id, orderNumber: num(r.order_number),
           orderType: r.order_type, state: r.state,
-          scheduledFor: iso(r.scheduled_for), createdAt: iso(r.created_at), items: [],
+          scheduledFor: iso(r.scheduled_for), createdAt: iso(r.created_at),
+          note: r.order_notes ?? null, items: [],
         });
       }
       byOrder.get(r.order_id).items.push({
