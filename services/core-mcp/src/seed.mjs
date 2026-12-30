@@ -225,14 +225,14 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
       [tenantId, branchId, itemIds["Masala Dosa"], memberships.owner, itemIds["Chicken Biryani"]],
     );
 
-    // Slots for today + next 2 days (server-local times; demo only).
+    // Slots for today + next 2 days (Indian time, wherever the server is; demo only).
     const slotTimes = [["lunch", 12, 30], ["lunch", 13, 0], ["dinner", 19, 30], ["dinner", 20, 0]];
     let firstFutureSlot = true;
     for (let day = 0; day < 3; day++) {
       for (const [session, hour, minute] of slotTimes) {
-        const starts = new Date();
-        starts.setDate(starts.getDate() + day);
-        starts.setHours(hour, minute, 0, 0);
+        const india = 330 * 60_000, wholeDay = 86_400_000;
+        const midnight = Math.floor((Date.now() + india) / wholeDay) * wholeDay - india;
+        const starts = new Date(midnight + day * wholeDay + (hour * 60 + minute) * 60_000);
         const ends = new Date(starts.getTime() + 30 * 60_000);
         const isFuture = starts.getTime() - 30 * 60_000 > Date.now();
         // One small-capacity slot so SLOT_FULL is easy to demo/test.

@@ -196,18 +196,22 @@ async function loadConfig() {
   if (c.logoUrl) { const img = $("#logoImg"); img.src = c.logoUrl; img.hidden = false; $("#logoInitial").hidden = true;
     img.onerror = () => { img.hidden = true; $("#logoInitial").hidden = false; }; }
   applySeed(c.seed);
-  const meta = [];
-  if (c.branchName) meta.push(c.branchName);
-  if (c.minOrder) meta.push(`${t("minOrder", inr(c.minOrder))}`);
-  if (c.freeAbove) meta.push(`${t("freeDelivery")} ${inr(c.freeAbove)}+`);
-  if (c.radiusKm) meta.push(`${c.radiusKm} km`);
-  $("#restMeta").textContent = meta.join(" · ");
+  renderMeta();
   if (c.phone) { const b = $("#callBtn"); b.href = `tel:${String(c.phone).replace(/[^\d+]/g, "")}`; b.hidden = false; }
   renderOpenState();
   renderSessionTabs();
   if (!c.deliveryEnabled && c.pickupEnabled) setOrderType("takeaway");
   if (!c.scheduledEnabled) $("#whenSeg [data-when='scheduled']").disabled = true;
   renderPaymentOptions();
+}
+function renderMeta() {
+  const c = state.config, meta = [];
+  if (!c) return;
+  if (c.branchName) meta.push(c.branchName);
+  if (c.minOrder) meta.push(`${t("minOrder", inr(c.minOrder))}`);
+  if (c.freeAbove) meta.push(`${t("freeDelivery")} ${inr(c.freeAbove)}+`);
+  if (c.radiusKm) meta.push(`${c.radiusKm} km`);
+  $("#restMeta").textContent = meta.join(" · ");
 }
 function renderOpenState() {
   const c = state.config; if (!c) return;
@@ -985,7 +989,7 @@ $("#exitSample").onclick = () => setSample(false);
 $("#langToggle").onclick = () => {
   state.lang = state.lang === "en" ? "te" : "en";
   localStorage.setItem("pf-lang", state.lang);
-  applyI18n(); renderOpenState(); renderSessionTabs();
+  applyI18n(); renderMeta(); renderOpenState(); renderSessionTabs();
   renderMenu(); // category/session labels re-render in the new language
   renderCartBar(); renderCartLines(); renderBill(); renderAuth();
   if (state.when === "scheduled") { renderDateChips(); loadSlots(); }
