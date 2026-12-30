@@ -111,7 +111,7 @@ test("an issued invoice cannot be altered, even by Core's own database role", as
   const claims = { tenantId: seed.tenantId, role: "owner", actorId: seed.memberships.owner };
   for (const id of [placed.orderId, (await ok("order_place", order(), tokens.customer)).orderId]) {
     await assert.rejects(db.withClaims(claims, (q) => q(
-      "UPDATE public.orders SET invoice_number = 'X/1' WHERE id = $1", [id])), /invoice/);
+      "UPDATE restaurent.orders SET invoice_number = 'X/1' WHERE id = $1", [id])), /invoice/);
   }
 });
 
@@ -174,7 +174,7 @@ test("config_update refuses staff, unknown keys, bad values and stale versions",
 test("opening hours block customer ASAP orders only", async () => {
   await setConfig({ enforceSessionHours: true });
   const sessions = (sql) => db.withAdmin((q) => q(
-    `UPDATE public.menu_session SET ${sql} WHERE tenant_id = $1`, [seed.tenantId]));
+    `UPDATE restaurent.menu_session SET ${sql} WHERE tenant_id = $1`, [seed.tenantId]));
   await sessions("is_enabled = false");
   await refused("order_place", order(), tokens.customer, "SESSION_CLOSED");
   await ok("order_manual_create", { ...order(), entry: "walk_in",
@@ -207,7 +207,7 @@ test("scheduled order reaches the kitchen when its slot is near, once", async ()
     .some((o) => o.orderId === placed.orderId);
   assert.equal(await inKitchen(), false);
   await db.withAdmin((q) => q(
-    "UPDATE public.orders SET scheduled_for = now() + interval '20 minutes' WHERE id = $1",
+    "UPDATE restaurent.orders SET scheduled_for = now() + interval '20 minutes' WHERE id = $1",
     [placed.orderId]));
   assert.equal(await inKitchen(), true);
   assert.equal(await inKitchen(), true);
@@ -267,7 +267,7 @@ test("audit list: owner only, newest first, pages without gaps or repeats", asyn
   } while (cursor);
   assert.equal(new Set(all.map((e) => e.id)).size, all.length);
   const [{ n }] = await db.withAdmin((q) => q(
-    "SELECT count(*)::int AS n FROM public.audit_log WHERE tenant_id = $1", [seed.tenantId]));
+    "SELECT count(*)::int AS n FROM restaurent.audit_log WHERE tenant_id = $1", [seed.tenantId]));
   assert.equal(all.length, n);
   assert.ok(all.every((e, i) => !i || all[i - 1].at >= e.at));
   const changes = await ok("audit_list", { action: "config.update" }, tokens.owner);
@@ -281,7 +281,7 @@ test("daily sales follow the restaurant's day, not UTC", async () => {
   const [before10, before11] = [await total("2020-01-10"), await total("2020-01-11")];
   // 20:00 UTC on the 10th is 01:30 on the 11th in India.
   await db.withAdmin((q) => q(
-    "UPDATE public.orders SET created_at = '2020-01-10T20:00:00Z' WHERE id = $1", [placed.orderId]));
+    "UPDATE restaurent.orders SET created_at = '2020-01-10T20:00:00Z' WHERE id = $1", [placed.orderId]));
   assert.equal(await total("2020-01-10"), before10);
   assert.equal(await total("2020-01-11"), before11 + 1);
 });

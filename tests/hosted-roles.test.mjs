@@ -1,6 +1,6 @@
 // Hosted-style privileges on a real Postgres: migrations run as a
 // NON-superuser owner (what Supabase gives you), and Core serves requests
-// through a plain core_app login. PGlite cannot show either, because its
+// through a plain restaurent_core login. PGlite cannot show either, because its
 // only user is a superuser.
 //
 // Needs a disposable server: TEST_PG_SUPERUSER_URL=postgres://postgres:...
@@ -14,7 +14,7 @@ import { verifyToken } from "../services/core-mcp/src/auth.mjs";
 
 const admin = process.env.TEST_PG_SUPERUSER_URL;
 
-test("migrate as a non-superuser owner, serve as core_app", { skip: !admin }, async () => {
+test("migrate as a non-superuser owner, serve as restaurent_core", { skip: !admin }, async () => {
   process.env.ALLOW_DEV_AUTH = "1";
   const name = `hosted_${randomUUID().slice(0, 8)}`;
   const as = (user, database) => {
@@ -33,7 +33,7 @@ test("migrate as a non-superuser owner, serve as core_app", { skip: !admin }, as
     await root.exec(`CREATE ROLE ${name} LOGIN CREATEROLE BYPASSRLS PASSWORD 'test-only'`);
     // Roles are shared by the whole server; if an earlier run made these,
     // let the new owner manage them as it would its own.
-    for (const role of ["core_app", "app_definer"]) {
+    for (const role of ["restaurent_core", "restaurent_definer"]) {
       if ((await root.query("SELECT 1 FROM pg_roles WHERE rolname = $1", [role])).length) {
         await root.exec(`GRANT ${role} TO ${name} WITH ADMIN OPTION`);
       }
@@ -45,8 +45,8 @@ test("migrate as a non-superuser owner, serve as core_app", { skip: !admin }, as
     assert.ok(applied.includes("0008_login_by_email.sql"));
     const seed = await seedDemo(owner);
 
-    await root.exec("ALTER ROLE core_app LOGIN PASSWORD 'test-only'");
-    core = await createDb({ databaseUrl: as("core_app", name) });
+    await root.exec("ALTER ROLE restaurent_core LOGIN PASSWORD 'test-only'");
+    core = await createDb({ databaseUrl: as("restaurent_core", name) });
     const session = async (phone) => {
       const who = { phone, tenantSlug: seed.tenantSlug };
       const { devOtp } = await otpRequest(core, who);
@@ -66,14 +66,14 @@ test("migrate as a non-superuser owner, serve as core_app", { skip: !admin }, as
     assert.deepEqual(accepted.map((o) => Number(o.invoice.number.slice(-6))).sort((a, b) => a - b),
       [1, 2, 3, 4, 5, 6, 7, 8]);
     // Without claims the login sees nothing.
-    assert.equal((await core.query("SELECT count(*)::int AS n FROM public.orders"))[0].n, 0);
+    assert.equal((await core.query("SELECT count(*)::int AS n FROM restaurent.orders"))[0].n, 0);
   } finally {
     await core?.close();
     await owner?.close();
     // No FORCE: Postgres waits up to 5 s for the closing connections, while
     // FORCE cuts them and the cut surfaces as an error after the test.
     await root.exec(`DROP DATABASE IF EXISTS ${name}`);
-    await root.exec("ALTER ROLE core_app NOLOGIN PASSWORD NULL");
+    await root.exec("ALTER ROLE restaurent_core NOLOGIN PASSWORD NULL");
     await root.close();
   }
 });

@@ -3,6 +3,10 @@
 - Status: **Proposed for Phase 0 reviewer gate** (owner defaults approved
   2026-12-28; this ADR records them, it does not re-decide them)
 - Date: 2026-12-28
+- **Amended 2026-12-30:** the owner chose self-hosted Supabase on their own Dev
+  and production VPS, shared with other apps, instead of hosted (D16). It wins
+  over every mention of hosted Supabase below. See
+  `docs/operations/self-hosted-supabase.md`.
 - Design refs: §8 (architecture), §8.9 (Supabase), §10A.0 (agents),
   §18.8–18.11 (defaults, Phase 0, slice), §19 (Ruchi Counter)
 - Scope: Phase 0 step 1 (§18.9). Security/auth mechanics (B3) and money/GST
@@ -75,7 +79,7 @@ stand-ins — no tsc/ESLint exists on the build VM).
 
 ```
 Customer web ─┐
-Android app ──┼─ HTTPS ─> core-mcp ── core_app + SET LOCAL claims ──> Supabase
+Android app ──┼─ HTTPS ─> core-mcp ── restaurent_core + SET LOCAL claims ──> Supabase
 WhatsApp/TG ──> gateway ─> agent ── MCP/HTTPS ──> core-mcp            (ap-south-1)
 Owner web ────┘              │                                          Postgres+RLS (forced)
                              └─ LLM/STT/TTS plugins                     Auth/Realtime/
@@ -90,7 +94,7 @@ Owner web ────┘              │                                      
 - Clients hold **no database credential and no direct table grants**:
   Supabase `anon`/`authenticated` roles get no grants on this schema
   (security ADR D-SEC-2), so a leaked publishable key reads nothing.
-  Core connects as the restricted `core_app` role (no `BYPASSRLS`, not
+  Core connects as the restricted `restaurent_core` role (no `BYPASSRLS`, not
   table owner) and sets per-transaction claims with `SET LOCAL`
   (tenant/branch/actor/role); RLS is enabled **and forced**, so policies
   bind Core itself (D-SEC-1). The `service_role` key is used **only by

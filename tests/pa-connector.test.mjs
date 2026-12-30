@@ -69,13 +69,13 @@ async function login(phone) {
 async function patchConfig(tenantId, patch) {
   await db.withAdmin(async (q) => {
     const rows = await q(
-      "SELECT public_config, owner_config FROM public.tenant_config WHERE tenant_id = $1",
+      "SELECT public_config, owner_config FROM restaurent.tenant_config WHERE tenant_id = $1",
       [tenantId]);
     const pub = rows[0].public_config;
     const own = rows[0].owner_config;
     patch(pub, own);
     await q(
-      `UPDATE public.tenant_config SET public_config = $2::jsonb,
+      `UPDATE restaurent.tenant_config SET public_config = $2::jsonb,
          owner_config = $3::jsonb WHERE tenant_id = $1`,
       [tenantId, JSON.stringify(pub), JSON.stringify(own)]);
   });
@@ -107,12 +107,12 @@ before(async () => {
   // Second tenant with PA enabled, for isolation checks.
   other = { tenantId: randomUUID(), branchId: randomUUID(), itemId: randomUUID() };
   await db.withAdmin(async (q) => {
-    await q("INSERT INTO public.tenant (id, slug, display_name, status) VALUES ($1,'other-pa-house','Other PA House (fictional)','demo')",
+    await q("INSERT INTO restaurent.tenant (id, slug, display_name, status) VALUES ($1,'other-pa-house','Other PA House (fictional)','demo')",
       [other.tenantId]);
-    await q("INSERT INTO public.branch (id, tenant_id, name) VALUES ($1,$2,'Other Branch')",
+    await q("INSERT INTO restaurent.branch (id, tenant_id, name) VALUES ($1,$2,'Other Branch')",
       [other.branchId, other.tenantId]);
     await q(
-      `INSERT INTO public.tenant_config (tenant_id, public_config, staff_config, owner_config)
+      `INSERT INTO restaurent.tenant_config (tenant_id, public_config, staff_config, owner_config)
        VALUES ($1,$2::jsonb,'{}'::jsonb,$3::jsonb)`,
       [other.tenantId,
        JSON.stringify({
@@ -133,7 +133,7 @@ before(async () => {
          },
        })]);
     await q(
-      `INSERT INTO public.menu_item (id, tenant_id, name, category, is_veg, price_paise, gst_rate_bp, hsn_sac)
+      `INSERT INTO restaurent.menu_item (id, tenant_id, name, category, is_veg, price_paise, gst_rate_bp, hsn_sac)
        VALUES ($1,$2,'Other Dosa','Dosas',true,10000,500,'9963')`,
       [other.itemId, other.tenantId]);
   });
@@ -210,7 +210,7 @@ test("auth boundary: unknown app_id, wrong secret, missing signature, stale time
 
 test("check_availability: available/partial/unavailable per item, server totals, read-only", async () => {
   await setPaEnabled(seed.tenantId, true);
-  const before = await db.query("SELECT count(*)::int AS n FROM public.orders");
+  const before = await db.query("SELECT count(*)::int AS n FROM restaurent.orders");
   const res = await pa(checkBody({
     items: [
       { name: "Masala Dosa", qty: 2 },
@@ -228,13 +228,13 @@ test("check_availability: available/partial/unavailable per item, server totals,
   assert.equal(d.subtotal_paise, 25800 + 24900);
   assert.equal(d.total_paise, d.subtotal_paise + d.delivery_paise);
   assert.equal(d.minimum_order_met, true);
-  const afterCount = await db.query("SELECT count(*)::int AS n FROM public.orders");
+  const afterCount = await db.query("SELECT count(*)::int AS n FROM restaurent.orders");
   assert.equal(afterCount[0].n, before[0].n); // read-only: no order written
 });
 
 test("sold-out item: unavailable in check, place_order refused, no order written", async () => {
   await db.withAdmin((q) => q(
-    "UPDATE public.menu_item SET is_available = false WHERE tenant_id = $1 AND name = 'Sweet Lassi'",
+    "UPDATE restaurent.menu_item SET is_available = false WHERE tenant_id = $1 AND name = 'Sweet Lassi'",
     [seed.tenantId]));
   try {
     const check = await pa(checkBody({ items: [{ name: "Sweet Lassi", qty: 1 }] }));
@@ -247,7 +247,7 @@ test("sold-out item: unavailable in check, place_order refused, no order written
     assert.equal(placed.body.error.code, "OUT_OF_STOCK");
   } finally {
     await db.withAdmin((q) => q(
-      "UPDATE public.menu_item SET is_available = true WHERE tenant_id = $1 AND name = 'Sweet Lassi'",
+      "UPDATE restaurent.menu_item SET is_available = true WHERE tenant_id = $1 AND name = 'Sweet Lassi'",
       [seed.tenantId]));
   }
 });
@@ -275,14 +275,14 @@ test("place_order enters the same pipeline: cashier queue/accept/KOT, audit sour
 
   const rows = await db.query(
     `SELECT channel, customer_name_snapshot, customer_phone_snapshot, delivery_address
-       FROM public.orders WHERE id = $1`, [d.app_order_id]);
+       FROM restaurent.orders WHERE id = $1`, [d.app_order_id]);
   assert.equal(rows[0].channel, "pa");
   assert.equal(rows[0].customer_name_snapshot, "PA Customer");
   assert.equal(rows[0].customer_phone_snapshot, "+919000000051");
   assert.ok(rows[0].delivery_address.includes("524201"));
 
   const auditRows = await db.query(
-    "SELECT actor_role, detail FROM public.audit_log WHERE entity_id = $1 AND action = 'order.place'",
+    "SELECT actor_role, detail FROM restaurent.audit_log WHERE entity_id = $1 AND action = 'order.place'",
     [d.app_order_id]);
   assert.equal(auditRows[0].actor_role, "pa");
   assert.equal(auditRows[0].detail.source, "pa");
@@ -314,7 +314,7 @@ test("duplicate pa_request_id = one order; same id with different payload confli
   assert.equal(replay.body.data.idempotent_replay, true);
 
   const count = await db.query(
-    "SELECT count(*)::int AS n FROM public.orders WHERE idempotency_key = $1",
+    "SELECT count(*)::int AS n FROM restaurent.orders WHERE idempotency_key = $1",
     [body.pa_request_id]);
   assert.equal(count[0].n, 1);
 
@@ -327,7 +327,7 @@ test("scheduled takeaway: slot reserved atomically, next order gets SLOT_FULL", 
   const slotId = randomUUID();
   const starts = new Date(Date.now() + 2 * 60 * 60_000);
   await db.withAdmin((q) => q(
-    `INSERT INTO public.slot (id, tenant_id, branch_id, starts_at, ends_at, capacity, cutoff_minutes)
+    `INSERT INTO restaurent.slot (id, tenant_id, branch_id, starts_at, ends_at, capacity, cutoff_minutes)
      VALUES ($1,$2,$3,$4,$5,1,30)`,
     [slotId, seed.tenantId, seed.branchId, starts.toISOString(),
      new Date(starts.getTime() + 30 * 60_000).toISOString()]));
@@ -371,7 +371,7 @@ test("cancel: inside window works; outside window and capability-off refused", a
   // Outside window: backdate an ASAP order beyond cancel_window_minutes.
   const old = await pa(placeBody({ order_type: "takeaway", address: undefined }));
   await db.withAdmin((q) => q(
-    "UPDATE public.orders SET created_at = now() - interval '2 hours' WHERE id = $1",
+    "UPDATE restaurent.orders SET created_at = now() - interval '2 hours' WHERE id = $1",
     [old.body.data.app_order_id]));
   const late = await pa({
     app_id: APP, action: "cancel", app_order_id: old.body.data.app_order_id,
@@ -452,7 +452,7 @@ test("tenant isolation: other tenant's item/order invisible; PA cannot see web-c
     items: [{ name: "Other Dosa", qty: 1 }],
   }, { secret: process.env.PA_OTHER_SECRET });
   assert.equal(otherPlaced.status, 200, JSON.stringify(otherPlaced.body));
-  const rows = await db.query("SELECT tenant_id, channel FROM public.orders WHERE id = $1",
+  const rows = await db.query("SELECT tenant_id, channel FROM restaurent.orders WHERE id = $1",
     [otherPlaced.body.data.app_order_id]);
   assert.equal(rows[0].tenant_id, other.tenantId);
   assert.equal(rows[0].channel, "pa");
@@ -497,12 +497,12 @@ test("Rule 7: no bought price/margin/cost/supplier/history in any PA response; i
   // Direct RLS: role 'pa' reads zero item_cost rows in its own tenant.
   const costs = await db.withClaims(
     { tenantId: seed.tenantId, branchId: seed.branchId, role: "pa" },
-    (q) => q("SELECT * FROM public.item_cost"));
+    (q) => q("SELECT * FROM restaurent.item_cost"));
   assert.equal(costs.length, 0);
   // And zero customer rows (no history probing surface).
   const customers = await db.withClaims(
     { tenantId: seed.tenantId, branchId: seed.branchId, role: "pa" },
-    (q) => q("SELECT * FROM public.customer"));
+    (q) => q("SELECT * FROM restaurent.customer"));
   assert.equal(customers.length, 0);
 });
 
@@ -537,7 +537,7 @@ test("capabilities enforced: delivery/takeaway/scheduled false refuses check + p
     const slotId = randomUUID();
     const starts = new Date(Date.now() + 4 * 60 * 60_000);
     await db.withAdmin((q) => q(
-      `INSERT INTO public.slot (id, tenant_id, branch_id, starts_at, ends_at, capacity, cutoff_minutes)
+      `INSERT INTO restaurent.slot (id, tenant_id, branch_id, starts_at, ends_at, capacity, cutoff_minutes)
        VALUES ($1,$2,$3,$4,$5,5,30)`,
       [slotId, seed.tenantId, seed.branchId, starts.toISOString(),
        new Date(starts.getTime() + 30 * 60_000).toISOString()]));
@@ -561,7 +561,7 @@ test("capabilities enforced: delivery/takeaway/scheduled false refuses check + p
 
 test("invalid config after HMAC: empty service area and invalid branch_id fail, no fallback", async () => {
   const ordersBefore = (await db.query(
-    "SELECT count(*)::int AS n FROM public.orders WHERE channel = 'pa'"))[0].n;
+    "SELECT count(*)::int AS n FROM restaurent.orders WHERE channel = 'pa'"))[0].n;
   // Explicit empty service_pincodes = invalid config even though the
   // delivery config still lists 524201 (no silent fallback).
   await patchConfig(seed.tenantId, (_pub, own) => {
@@ -591,7 +591,7 @@ test("invalid config after HMAC: empty service area and invalid branch_id fail, 
     });
   }
   const ordersAfter = (await db.query(
-    "SELECT count(*)::int AS n FROM public.orders WHERE channel = 'pa'"))[0].n;
+    "SELECT count(*)::int AS n FROM restaurent.orders WHERE channel = 'pa'"))[0].n;
   assert.equal(ordersAfter, ordersBefore);
   const okRes = await pa(checkBody());
   assert.equal(okRes.status, 200);
@@ -628,7 +628,7 @@ test("audit: PA check/status/refusals are audit-logged with outcome + code", asy
   assert.equal(refused.status, 400);
 
   const rows = await db.query(
-    `SELECT action, entity_id, detail FROM public.audit_log
+    `SELECT action, entity_id, detail FROM restaurent.audit_log
       WHERE tenant_id = $1 AND action LIKE 'pa.%'
       ORDER BY created_at`, [seed.tenantId]);
   const byAction = (action, outcome) => rows.filter((r) =>
@@ -651,10 +651,10 @@ test("app_id uniqueness: unique index rejects duplicate; duplicate resolve refus
   const dupTenant = randomUUID();
   const insertDup = () => db.withAdmin(async (q) => {
     await q(
-      "INSERT INTO public.tenant (id, slug, display_name, status) VALUES ($1,'dup-pa-house','Dup PA House (fictional)','demo')",
+      "INSERT INTO restaurent.tenant (id, slug, display_name, status) VALUES ($1,'dup-pa-house','Dup PA House (fictional)','demo')",
       [dupTenant]);
     await q(
-      `INSERT INTO public.tenant_config (tenant_id, public_config, staff_config, owner_config)
+      `INSERT INTO restaurent.tenant_config (tenant_id, public_config, staff_config, owner_config)
        VALUES ($1,'{}'::jsonb,'{}'::jsonb,$2::jsonb)`,
       [dupTenant, JSON.stringify({
         pa_connector: { app_id: APP, secret_env: "PA_DEMO_SECRET" },
@@ -662,12 +662,12 @@ test("app_id uniqueness: unique index rejects duplicate; duplicate resolve refus
   });
   await assert.rejects(insertDup, /unique|duplicate/i);
   await db.withAdmin((q) => q(
-    "DELETE FROM public.tenant WHERE id = $1", [dupTenant]));
+    "DELETE FROM restaurent.tenant WHERE id = $1", [dupTenant]));
 
   // Legacy duplicate (index dropped): resolve must refuse, never pick a
   // tenant. Pre-auth refusal is the generic 401 (no existence leak).
   await db.withAdmin((q) => q(
-    "DROP INDEX IF EXISTS public.tenant_config_pa_app_id_uidx"));
+    "DROP INDEX IF EXISTS restaurent.tenant_config_pa_app_id_uidx"));
   try {
     await insertDup();
     const res = await pa(checkBody());
@@ -675,10 +675,10 @@ test("app_id uniqueness: unique index rejects duplicate; duplicate resolve refus
     assert.equal(res.body.error.code, "PA_UNAUTHENTICATED");
   } finally {
     await db.withAdmin(async (q) => {
-      await q("DELETE FROM public.tenant WHERE id = $1", [dupTenant]);
+      await q("DELETE FROM restaurent.tenant WHERE id = $1", [dupTenant]);
       await q(
         `CREATE UNIQUE INDEX tenant_config_pa_app_id_uidx
-           ON public.tenant_config ((owner_config->'pa_connector'->>'app_id'))
+           ON restaurent.tenant_config ((owner_config->'pa_connector'->>'app_id'))
            WHERE owner_config->'pa_connector'->>'app_id' IS NOT NULL
              AND owner_config->'pa_connector'->>'app_id' <> ''`);
     });

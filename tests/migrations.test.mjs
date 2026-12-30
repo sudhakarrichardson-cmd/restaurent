@@ -2,7 +2,7 @@
 // replay every migration on every boot, so restarting against a persistent
 // PGlite data dir crashed with 42P16 "cannot drop columns from view"
 // (0002/0003 extended the 0001 views; replaying 0001 then failed).
-// migrate() now tracks applied files in public.schema_migrations and
+// migrate() now tracks applied files in restaurent.schema_migrations and
 // applies only unapplied ones; pre-tracking databases are adopted via
 // per-migration marker objects.
 import { test } from "node:test";
@@ -43,7 +43,7 @@ async function applyRaw(db, names) {
 
 async function trackingRows(db) {
   const rows = await db.query(
-    "SELECT name FROM public.schema_migrations ORDER BY name",
+    "SELECT name FROM restaurent.schema_migrations ORDER BY name",
   );
   return rows.map((r) => r.name);
 }
@@ -73,7 +73,7 @@ test("persistent PGlite dir: migrate + demo seed survive restarts", async () => 
       assert.equal(reseeded.alreadySeeded, true, `boot ${boot} seed`);
       assert.deepEqual(await trackingRows(db), ALL);
       const tenants = await db.query(
-        "SELECT slug FROM public.tenant WHERE slug = $1", [seed.tenantSlug],
+        "SELECT slug FROM restaurent.tenant WHERE slug = $1", [seed.tenantSlug],
       );
       assert.equal(tenants.length, 1, `boot ${boot} demo tenant`);
       await db.close();
@@ -128,7 +128,7 @@ test("partial pre-tracking DB adopts the prefix and applies the rest", async () 
     // 0003 really landed (its orders.notes column), not just recorded.
     const cols = await db.query(
       `SELECT 1 FROM information_schema.columns
-        WHERE table_schema = 'public' AND table_name = 'orders'
+        WHERE table_schema = 'restaurent' AND table_name = 'orders'
           AND column_name = 'notes'`,
     );
     assert.equal(cols.length, 1);
@@ -149,7 +149,7 @@ test("editing an applied migration fails boot (checksum mismatch)", async () => 
   try {
     await db.migrate();
     await db.query(
-      "UPDATE public.schema_migrations SET checksum = 'tampered' WHERE name = $1",
+      "UPDATE restaurent.schema_migrations SET checksum = 'tampered' WHERE name = $1",
       [LEGACY[1]],
     );
     await assert.rejects(() => db.migrate(), /checksum mismatch/);

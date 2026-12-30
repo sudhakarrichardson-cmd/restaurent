@@ -1,5 +1,5 @@
 // Core tools (vertical slice). Every tool runs inside ONE transaction as
-// restricted role core_app with app.* claims derived from the verified
+// restricted role restaurent_core with app.* claims derived from the verified
 // token (or guest/preauth slug resolution) — never from client input.
 // RLS (migrations 0001+0002) enforces tenant/branch/role visibility;
 // this layer enforces tool-level role gates, state machines, money math
@@ -81,7 +81,7 @@ function dbError(err) {
 
 export async function audit(q, actor, action, entityType, entityId, detail = {}) {
   await q(
-    `INSERT INTO public.audit_log
+    `INSERT INTO restaurent.audit_log
        (tenant_id, branch_id, actor_id, actor_role, action, entity_type, entity_id, detail)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb)`,
     [actor.tenantId, actor.branchId ?? null, actor.actorId ?? null, actor.role,
@@ -116,7 +116,7 @@ function provenanceDetail(order) {
 async function statusHistory(q, actor, order, state, reason = null) {
   const p = provenanceOf(order);
   await q(
-    `INSERT INTO public.order_status_history
+    `INSERT INTO restaurent.order_status_history
        (tenant_id, branch_id, order_id, customer_id, state, actor_role, reason,
         source, entry_surface, created_by, creator_role, accepted_by)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
@@ -155,14 +155,14 @@ export function actorFromToken(payload) {
 async function resolveTenant(db, slug) {
   if (!slug) throw new ApiError("VALIDATION_ERROR", "tenantSlug is required");
   const rows = await db.withClaims({ role: "preauth" }, (q) =>
-    q("SELECT * FROM app.resolve_tenant_slug($1)", [slug]));
+    q("SELECT * FROM restaurent_app.resolve_tenant_slug($1)", [slug]));
   if (!rows.length) throw new ApiError("NOT_FOUND", `restaurant not found: ${slug}`, 404);
   return { tenantId: rows[0].tenant_id, slug: rows[0].slug, status: rows[0].status };
 }
 
 async function firstBranchId(q, tenantId) {
   const rows = await q(
-    "SELECT id FROM public.branch WHERE tenant_id = $1 AND status = 'active' ORDER BY created_at LIMIT 1",
+    "SELECT id FROM restaurent.branch WHERE tenant_id = $1 AND status = 'active' ORDER BY created_at LIMIT 1",
     [tenantId],
   );
   return rows[0]?.id ?? null;
@@ -172,7 +172,7 @@ export async function loadConfig(q, actor) {
   // Audience views: owner sees all sections, staff public+staff, others public.
   const view = actor.role === "owner" ? "config_owner_view"
     : STAFF.includes(actor.role) ? "config_staff_view" : "config_public_view";
-  const rows = await q(`SELECT * FROM public.${view} WHERE tenant_id = $1`, [actor.tenantId]);
+  const rows = await q(`SELECT * FROM restaurent.${view} WHERE tenant_id = $1`, [actor.tenantId]);
   if (!rows.length) throw new ApiError("NOT_FOUND", "tenant config not found", 404);
   const row = rows[0];
   return {
@@ -241,7 +241,7 @@ export function businessTimezone(publicConfig) {
 async function assertOpenNow(q, actor, publicConfig, lines) {
   if (publicConfig.enforce_session_hours !== true) return;
   const open = await q(
-    `SELECT s.id FROM public.menu_session s,
+    `SELECT s.id FROM restaurent.menu_session s,
             LATERAL (SELECT (now() AT TIME ZONE $3)::time AS t) n
       WHERE s.tenant_id = $1 AND s.is_enabled
         AND (s.branch_id IS NULL OR s.branch_id = $2)
@@ -254,7 +254,7 @@ async function assertOpenNow(q, actor, publicConfig, lines) {
   }
   const openIds = new Set(open.map((s) => s.id));
   const links = await q(
-    `SELECT menu_item_id, session_id FROM public.menu_item_session
+    `SELECT menu_item_id, session_id FROM restaurent.menu_item_session
       WHERE tenant_id = $1 AND menu_item_id = ANY($2::uuid[])`,
     [actor.tenantId, lines.map((l) => l.itemId)]);
   for (const line of lines) {
@@ -343,7 +343,7 @@ export async function otpRequest(db, input = {}) {
     await q("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
       [`otp:${tenant.tenantId}:${phoneE164}:${purpose}`]);
     const recent = await q(
-      `SELECT count(*)::int AS n FROM public.otp_challenge
+      `SELECT count(*)::int AS n FROM restaurent.otp_challenge
         WHERE tenant_id = $1 AND phone_e164 = $2 AND purpose = $3
           AND created_at > now() - make_interval(mins => $4)`,
       [tenant.tenantId, phoneE164, purpose, OTP_REQUEST_WINDOW_MINUTES],
@@ -352,7 +352,7 @@ export async function otpRequest(db, input = {}) {
     let send = true;
     if (email) {
       await q("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`otp-email:${email}`]);
-      const [{ n }] = await q("SELECT app.recent_codes_to_email($1, $2) AS n",
+      const [{ n }] = await q("SELECT restaurent_app.recent_codes_to_email($1, $2) AS n",
         [email, OTP_REQUEST_WINDOW_MINUTES]);
       if (n >= OTP_REQUEST_LIMIT) return { rateLimited: true };
       // An existing account gets codes only at its saved email. The caller
@@ -360,18 +360,18 @@ export async function otpRequest(db, input = {}) {
       // Activation needs the secret invite code as well, and that code can
       // finish only an activation, so it may go to a new address.
       if (purpose === "login") {
-        const [account] = await q("SELECT * FROM app.login_account()");
+        const [account] = await q("SELECT * FROM restaurent_app.login_account()");
         send = !account.has_account || account.email === email;
       }
     }
     // Invalidate earlier unconsumed challenges for this phone+purpose.
     await q(
-      `UPDATE public.otp_challenge SET consumed_at = now()
+      `UPDATE restaurent.otp_challenge SET consumed_at = now()
         WHERE tenant_id = $1 AND phone_e164 = $2 AND purpose = $3 AND consumed_at IS NULL`,
       [tenant.tenantId, phoneE164, purpose],
     );
     await q(
-      `INSERT INTO public.otp_challenge
+      `INSERT INTO restaurent.otp_challenge
          (tenant_id, phone_e164, purpose, code_hmac, max_attempts, expires_at, email)
        VALUES ($1,$2,$3,$4,$5, now() + make_interval(mins => $6), $7)`,
       [tenant.tenantId, phoneE164, purpose, otpHmac(tenant.tenantId, phoneE164, code),
@@ -413,7 +413,7 @@ async function consumeOtpCommitted(db, tenantId, phoneE164, code, purposes = ["l
     const challenges = [];
     for (const purpose of purposes) {
       const rows = await q(
-        `SELECT * FROM public.otp_challenge
+        `SELECT * FROM restaurent.otp_challenge
           WHERE tenant_id = $1 AND phone_e164 = $2 AND purpose = $3 AND consumed_at IS NULL
           ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
         [tenantId, phoneE164, purpose],
@@ -436,14 +436,14 @@ async function consumeOtpCommitted(db, tenantId, phoneE164, code, purposes = ["l
     const match = live.find((c) => c.code_hmac === expected);
     if (!match) {
       for (const c of live) {
-        await q("UPDATE public.otp_challenge SET attempts = attempts + 1 WHERE id = $1", [c.id]);
+        await q("UPDATE restaurent.otp_challenge SET attempts = attempts + 1 WHERE id = $1", [c.id]);
       }
       return { ok: false, status: 401, message: "incorrect OTP" };
     }
-    await q("UPDATE public.otp_challenge SET consumed_at = now() WHERE id = $1", [match.id]);
+    await q("UPDATE restaurent.otp_challenge SET consumed_at = now() WHERE id = $1", [match.id]);
     if (match.purpose === "login" && match.email) {
       // Checked again: the account may have been created since the request.
-      const [account] = await q("SELECT * FROM app.login_account()");
+      const [account] = await q("SELECT * FROM restaurent_app.login_account()");
       if (account.has_account && account.email !== match.email) {
         return { ok: false, status: 401, message: "incorrect OTP" };
       }
@@ -478,7 +478,7 @@ export async function otpVerify(db, input = {}) {
   const claims = { tenantId: tenant.tenantId, role: "preauth", phoneE164 };
   let identity = await db.withClaims(claims, async (q) => {
     const members = await q(
-      "SELECT * FROM app.resolve_membership_by_phone($1, $2)", [tenant.tenantId, phoneE164]);
+      "SELECT * FROM restaurent_app.resolve_membership_by_phone($1, $2)", [tenant.tenantId, phoneE164]);
     if (members.length) {
       const m = members[0];
       return {
@@ -487,7 +487,7 @@ export async function otpVerify(db, input = {}) {
       };
     }
     const customers = await q(
-      "SELECT * FROM app.resolve_customer_by_phone($1, $2)", [tenant.tenantId, phoneE164]);
+      "SELECT * FROM restaurent_app.resolve_customer_by_phone($1, $2)", [tenant.tenantId, phoneE164]);
     if (customers.length) {
       return {
         role: "customer", actorId: customers[0].customer_id, branchId: null,
@@ -504,7 +504,7 @@ export async function otpVerify(db, input = {}) {
     await db.withClaims(
       { tenantId: tenant.tenantId, role: "customer", customerId, actorId: customerId },
       (q) => q(
-        `INSERT INTO public.customer (id, tenant_id, phone_e164, language, email)
+        `INSERT INTO restaurent.customer (id, tenant_id, phone_e164, language, email)
          VALUES ($1,$2,$3,'te',$4)`,
         [customerId, tenant.tenantId, phoneE164, email],
       ),
@@ -528,7 +528,7 @@ async function reserveActivation(db, prefix, hmac, deviceInstallationId) {
   let binding;
   try {
     const rows = await db.withClaims({ role: "preauth", lookupPrefix: prefix }, (q) =>
-      q("SELECT * FROM app.reserve_activation_code($1, $2, $3)", [prefix, hmac, deviceInstallationId]));
+      q("SELECT * FROM restaurent_app.reserve_activation_code($1, $2, $3)", [prefix, hmac, deviceInstallationId]));
     binding = rows[0];
   } catch (err) { throw dbError(err); }
   if (!binding) throw new ApiError("ACTIVATION_CODE_INVALID", "invalid activation code", 400);
@@ -545,7 +545,7 @@ async function completeActivation(db, binding, prefix, hmac, deviceInstallationI
   const credential = generateDeviceCredential();
   try {
     await db.withClaims({ role: "preauth", lookupPrefix: prefix }, (q) =>
-      q("SELECT * FROM app.redeem_activation_code($1, $2, $3)", [prefix, hmac, deviceInstallationId]));
+      q("SELECT * FROM restaurent_app.redeem_activation_code($1, $2, $3)", [prefix, hmac, deviceInstallationId]));
   } catch (err) { throw dbError(err); }
 
   const actor = { tenantId, branchId, actorId: membershipId, userId, customerId: null, role: "activation" };
@@ -553,12 +553,12 @@ async function completeActivation(db, binding, prefix, hmac, deviceInstallationI
     { ...claimsOf(actor), inviteRole: role },
     async (q) => {
       await q(
-        `INSERT INTO public.membership (id, tenant_id, branch_id, user_id, phone_e164, role, email)
+        `INSERT INTO restaurent.membership (id, tenant_id, branch_id, user_id, phone_e164, role, email)
          VALUES ($1,$2,$3,$4,$5,$6,$7)`,
         [membershipId, tenantId, branchId, userId, phoneE164, role, email],
       );
       await q(
-        `INSERT INTO public.device_credential
+        `INSERT INTO restaurent.device_credential
            (tenant_id, branch_id, membership_id, device_installation_id, credential_hmac)
          VALUES ($1,$2,$3,$4,$5)`,
         [tenantId, branchId, membershipId, deviceInstallationId, deviceCredentialHmac(credential)],
@@ -598,7 +598,7 @@ export async function redeemActivationCode(db, input = {}) {
     const bundle = await withActor(db, guest, async (q) => {
       const config = await loadConfig(q, guest);
       const branches = await q(
-        "SELECT id, name FROM public.branch WHERE tenant_id = $1 ORDER BY created_at",
+        "SELECT id, name FROM restaurent.branch WHERE tenant_id = $1 ORDER BY created_at",
         [binding.tenant_id]);
       const branch = branches.find((b) => b.id === binding.branch_id) ?? branches[0] ?? null;
       return { config, branch };
@@ -666,7 +666,7 @@ export async function getTenantConfig(db, actor, input = {}) {
     const config = await loadConfig(q, effective);
     const branchId = effective.branchId ?? (await firstBranchId(q, effective.tenantId));
     const branches = await q(
-      "SELECT id, name, status FROM public.branch WHERE tenant_id = $1 ORDER BY created_at",
+      "SELECT id, name, status FROM restaurent.branch WHERE tenant_id = $1 ORDER BY created_at",
       [effective.tenantId],
     );
     return {
@@ -692,21 +692,21 @@ export async function menuBrowse(db, actor, input = {}) {
   }
   return withActor(db, effective, async (q) => {
     const sessions = await q(
-      `SELECT id, name, starts_at, ends_at, is_enabled FROM public.menu_session
+      `SELECT id, name, starts_at, ends_at, is_enabled FROM restaurent.menu_session
         WHERE tenant_id = $1 ORDER BY sort_order`, [effective.tenantId]);
     const items = await q(
-      `SELECT * FROM public.menu_item
+      `SELECT * FROM restaurent.menu_item
         WHERE tenant_id = $1 AND status = 'active' ORDER BY sort_order, name`,
       [effective.tenantId]);
     const variants = await q(
-      "SELECT * FROM public.menu_variant WHERE tenant_id = $1 ORDER BY sort_order, name",
+      "SELECT * FROM restaurent.menu_variant WHERE tenant_id = $1 ORDER BY sort_order, name",
       [effective.tenantId]);
     const addons = await q(
-      "SELECT * FROM public.menu_addon WHERE tenant_id = $1 ORDER BY name", [effective.tenantId]);
+      "SELECT * FROM restaurent.menu_addon WHERE tenant_id = $1 ORDER BY name", [effective.tenantId]);
     const links = await q(
       `SELECT mis.menu_item_id, ms.name AS session_name
-         FROM public.menu_item_session mis
-         JOIN public.menu_session ms ON ms.id = mis.session_id AND ms.tenant_id = mis.tenant_id
+         FROM restaurent.menu_item_session mis
+         JOIN restaurent.menu_session ms ON ms.id = mis.session_id AND ms.tenant_id = mis.tenant_id
         WHERE mis.tenant_id = $1`, [effective.tenantId]);
     const byItem = (rows, key = "menu_item_id") => {
       const map = new Map();
@@ -750,8 +750,8 @@ export async function getAvailableSlots(db, actor, input = {}) {
     const config = await loadConfig(q, effective);
     if (!moduleEnabled(config.public, "scheduled_orders")) return { branchId, slots: [] };
     const rows = await q(
-      `SELECT s.*, ms.name AS session_name FROM public.slot s
-         LEFT JOIN public.menu_session ms ON ms.id = s.session_id AND ms.tenant_id = s.tenant_id
+      `SELECT s.*, ms.name AS session_name FROM restaurent.slot s
+         LEFT JOIN restaurent.menu_session ms ON ms.id = s.session_id AND ms.tenant_id = s.tenant_id
         WHERE s.tenant_id = $1 AND s.branch_id = $2 AND s.status = 'open'
           AND s.starts_at > now()
         ORDER BY s.starts_at LIMIT 100`,
@@ -831,17 +831,17 @@ export async function priceCart(q, actor, input) {
   const requested = normalizeLines(input);
   const itemIds = [...new Set(requested.map((l) => l.itemId))];
   const items = await q(
-    "SELECT * FROM public.menu_item WHERE tenant_id = $1 AND id = ANY($2::uuid[])",
+    "SELECT * FROM restaurent.menu_item WHERE tenant_id = $1 AND id = ANY($2::uuid[])",
     [actor.tenantId, itemIds],
   );
   const itemById = new Map(items.map((i) => [i.id, i]));
   const variants = await q(
-    "SELECT * FROM public.menu_variant WHERE tenant_id = $1 AND menu_item_id = ANY($2::uuid[])",
+    "SELECT * FROM restaurent.menu_variant WHERE tenant_id = $1 AND menu_item_id = ANY($2::uuid[])",
     [actor.tenantId, itemIds],
   );
   const variantById = new Map(variants.map((v) => [v.id, v]));
   const addons = await q(
-    "SELECT * FROM public.menu_addon WHERE tenant_id = $1", [actor.tenantId]);
+    "SELECT * FROM restaurent.menu_addon WHERE tenant_id = $1", [actor.tenantId]);
   const addonById = new Map(addons.map((a) => [a.id, a]));
 
   const quoteLines = [];
@@ -947,7 +947,7 @@ async function ensureBranch(db, actor, input = {}) {
   const branchId = await withActor(db, actor, async (q) => {
     if (requested) {
       const rows = await q(
-        "SELECT id FROM public.branch WHERE tenant_id = $1 AND id = $2 AND status = 'active'",
+        "SELECT id FROM restaurent.branch WHERE tenant_id = $1 AND id = $2 AND status = 'active'",
         [actor.tenantId, requested]);
       if (!rows.length) throw new ApiError("NOT_FOUND", "branch not found", 404);
       return rows[0].id;
@@ -1019,14 +1019,14 @@ function itemSummary(row) {
 export async function fetchOrder(q, orderId, { forUpdate = false } = {}) {
   assertUuid(orderId, "orderId");
   const rows = await q(
-    `SELECT * FROM public.orders WHERE id = $1${forUpdate ? " FOR UPDATE" : ""}`, [orderId]);
+    `SELECT * FROM restaurent.orders WHERE id = $1${forUpdate ? " FOR UPDATE" : ""}`, [orderId]);
   if (!rows.length) throw new ApiError("NOT_FOUND", "order not found", 404);
   return rows[0];
 }
 
 export async function fetchItems(q, orderId) {
   const rows = await q(
-    "SELECT * FROM public.order_item WHERE order_id = $1 ORDER BY created_at", [orderId]);
+    "SELECT * FROM restaurent.order_item WHERE order_id = $1 ORDER BY created_at", [orderId]);
   return rows.map(itemSummary);
 }
 
@@ -1056,18 +1056,18 @@ export function normalizePaymentCollected(raw) {
 }
 
 // Record a collection against an order inside the caller's transaction:
-// app.record_payment_amount locks the order row, validates amount <=
+// restaurent_app.record_payment_amount locks the order row, validates amount <=
 // collect under the lock and applies collect/payment_state atomically;
 // the payment row + audit land in the same transaction.
 async function recordPaymentInTx(q, actor, orderId, { amount, method, reference }) {
   let applied;
   try {
     const rows = await q(
-      "SELECT * FROM app.record_payment_amount($1, $2)", [orderId, amount]);
+      "SELECT * FROM restaurent_app.record_payment_amount($1, $2)", [orderId, amount]);
     applied = rows[0];
   } catch (err) { throw dbError(err); }
   const paymentRows = await q(
-    `INSERT INTO public.payment
+    `INSERT INTO restaurent.payment
        (tenant_id, branch_id, order_id, customer_id, assigned_actor_id,
         method, state, amount_paise, recorded_by, reference)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
@@ -1160,7 +1160,7 @@ export async function orderPlace(db, actor, input = {}) {
 
   return withActor(db, effective, async (q) => {
     const inserted = await q(
-      `INSERT INTO public.idempotency_record
+      `INSERT INTO restaurent.idempotency_record
          (tenant_id, actor_key, idempotency_key, tool, request_hash)
        VALUES ($1,$2,$3,'order_place',$4)
        ON CONFLICT (tenant_id, actor_key, idempotency_key) DO NOTHING
@@ -1169,7 +1169,7 @@ export async function orderPlace(db, actor, input = {}) {
     );
     if (!inserted.length) {
       const existing = await q(
-        `SELECT * FROM public.idempotency_record
+        `SELECT * FROM restaurent.idempotency_record
           WHERE tenant_id = $1 AND actor_key = $2 AND idempotency_key = $3`,
         [effective.tenantId, actorKey, idempotencyKey],
       );
@@ -1223,7 +1223,7 @@ export async function orderPlace(db, actor, input = {}) {
 
     // Customer identity: own row for customers; staff place for a known id.
     // PA orders carry _paCustomer (id+name+phone resolved server-side via
-    // app.pa_upsert_customer — role 'pa' has no customer-table SELECT).
+    // restaurent_app.pa_upsert_customer — role 'pa' has no customer-table SELECT).
     // Manual orders either resolve/create by phone INSIDE this transaction
     // (_resolveStaffCustomer) or are anonymous walk-in takeaway
     // (_anonymousCustomer: customer_id NULL, name/token snapshot only,
@@ -1233,7 +1233,7 @@ export async function orderPlace(db, actor, input = {}) {
     let preResolved = input._paCustomer ?? input._manualCustomer ?? null;
     if (!customerId && isPlainObject(input._resolveStaffCustomer)) {
       const rows = await q(
-        "SELECT app.staff_upsert_customer($1, $2) AS customer_id",
+        "SELECT restaurent_app.staff_upsert_customer($1, $2) AS customer_id",
         [input._resolveStaffCustomer.phone, input._resolveStaffCustomer.name]);
       customerId = rows[0].customer_id;
       preResolved = {
@@ -1248,7 +1248,7 @@ export async function orderPlace(db, actor, input = {}) {
     const customer = preResolved
       ? { display_name: preResolved.name ?? null, phone_e164: preResolved.phone ?? null }
       : customerId
-        ? (await q("SELECT * FROM public.customer WHERE id = $1", [customerId]))[0] ?? null
+        ? (await q("SELECT * FROM restaurent.customer WHERE id = $1", [customerId]))[0] ?? null
         : null;
 
     // Address snapshot (delivery only): saved address id or inline address.
@@ -1257,7 +1257,7 @@ export async function orderPlace(db, actor, input = {}) {
     if (orderType === "delivery") {
       if (addressIdInput) {
         const rows = await q(
-          "SELECT * FROM public.customer_address WHERE id = $1", [addressIdInput]);
+          "SELECT * FROM restaurent.customer_address WHERE id = $1", [addressIdInput]);
         if (!rows.length) throw new ApiError("NOT_FOUND", "saved address not found", 404);
         const a = rows[0];
         addressSnapshot = {
@@ -1288,7 +1288,7 @@ export async function orderPlace(db, actor, input = {}) {
         addressSnapshot.pincode].filter(Boolean).join(", ");
       if (input.saveAddress && effective.role === "customer") {
         await q(
-          `INSERT INTO public.customer_address
+          `INSERT INTO restaurent.customer_address
              (tenant_id, customer_id, label, line1, line2, city, pincode, landmark, distance_km)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
           [effective.tenantId, customerId, addressSnapshot.label, addressSnapshot.line1,
@@ -1309,13 +1309,13 @@ export async function orderPlace(db, actor, input = {}) {
     let state = manual ? "accepted" : "placed";
     if (slotId) {
       const slotRows = await q(
-        "SELECT id, branch_id FROM public.slot WHERE tenant_id = $1 AND id = $2",
+        "SELECT id, branch_id FROM restaurent.slot WHERE tenant_id = $1 AND id = $2",
         [effective.tenantId, slotId]);
       if (!slotRows.length) throw new ApiError("NOT_FOUND", "slot not found", 404);
       if (slotRows[0].branch_id !== effective.branchId) {
         throw validationError("slot belongs to a different branch");
       }
-      const reserved = await q("SELECT * FROM app.reserve_slot($1)", [slotId]);
+      const reserved = await q("SELECT * FROM restaurent_app.reserve_slot($1)", [slotId]);
       scheduledFor = reserved[0].starts_at;
       state = manual ? "scheduled" : "scheduled_pending_acceptance";
     }
@@ -1342,7 +1342,7 @@ export async function orderPlace(db, actor, input = {}) {
 
     const orderId = randomUUID();
     const rows = await q(
-      `INSERT INTO public.orders
+      `INSERT INTO restaurent.orders
          (id, tenant_id, branch_id, customer_id, order_type, state, payment_state,
           channel, source, entry_surface, created_by, creator_role, accepted_by,
           accepted_at, delivery_address, address_snapshot, customer_name_snapshot,
@@ -1368,7 +1368,7 @@ export async function orderPlace(db, actor, input = {}) {
     for (const [i, snap] of snapshots.entries()) {
       const line = quote.lines[i];
       await q(
-        `INSERT INTO public.order_item
+        `INSERT INTO restaurent.order_item
            (tenant_id, branch_id, order_id, customer_id, menu_item_id,
             item_name_snapshot, variant_id, variant_name_snapshot, addons_snapshot,
             qty, unit_price_paise, gst_rate_bp, line_total_paise, taxable_paise,
@@ -1415,7 +1415,7 @@ export async function orderPlace(db, actor, input = {}) {
       ...(payment ? { payment } : {}),
     };
     await q(
-      "UPDATE public.idempotency_record SET response = $1::jsonb, order_id = $2 WHERE id = $3",
+      "UPDATE restaurent.idempotency_record SET response = $1::jsonb, order_id = $2 WHERE id = $3",
       [JSON.stringify(result), orderId, inserted[0].id],
     );
     return result;
@@ -1527,7 +1527,7 @@ export async function orderStatus(db, actor, input = {}) {
   return withActor(db, actor, async (q) => {
     if (actor.role === "delivery") {
       const rows = await q(
-        "SELECT * FROM public.delivery_assigned_view WHERE order_id = $1", [orderId]);
+        "SELECT * FROM restaurent.delivery_assigned_view WHERE order_id = $1", [orderId]);
       if (!rows.length) throw new ApiError("NOT_FOUND", "order not found", 404);
       const r = rows[0];
       return {
@@ -1537,7 +1537,7 @@ export async function orderStatus(db, actor, input = {}) {
       };
     }
     if (actor.role === "chef") {
-      const rows = await q("SELECT * FROM public.chef_kot_view WHERE order_id = $1 LIMIT 1", [orderId]);
+      const rows = await q("SELECT * FROM restaurent.chef_kot_view WHERE order_id = $1 LIMIT 1", [orderId]);
       if (!rows.length) throw new ApiError("NOT_FOUND", "order not found", 404);
       return { orderId, orderNumber: num(rows[0].order_number), state: rows[0].state };
     }
@@ -1546,10 +1546,10 @@ export async function orderStatus(db, actor, input = {}) {
     const history = await q(
       `SELECT state, actor_role, reason, created_at, source, entry_surface,
               created_by, creator_role, accepted_by
-         FROM public.order_status_history
+         FROM restaurent.order_status_history
         WHERE order_id = $1 ORDER BY created_at`, [orderId]);
     const payments = await q(
-      `SELECT id, method, state, amount_paise, reference, created_at FROM public.payment
+      `SELECT id, method, state, amount_paise, reference, created_at FROM restaurent.payment
         WHERE order_id = $1 ORDER BY created_at`, [orderId]);
     return {
       ...orderSummary(order, items),
@@ -1574,7 +1574,7 @@ export async function orderQueue(db, actor, input = {}) {
     const states = input.states ?? ["placed", "scheduled_pending_acceptance", "scheduled",
       "accepted", "preparing", "ready", "out_for_delivery", "delivery_failed"];
     const rows = await q(
-      `SELECT * FROM public.orders
+      `SELECT * FROM restaurent.orders
         WHERE tenant_id = $1 AND state = ANY($2::text[])
         ORDER BY created_at LIMIT 100`,
       [actor.tenantId, states],
@@ -1608,7 +1608,7 @@ export async function transitionOrder(db, actor, orderId, to, { reason = null, c
     }
     if (check.idempotent_repeat) return orderSummary(order, await fetchItems(q, orderId));
     const rows = await q(
-      `UPDATE public.orders SET
+      `UPDATE restaurent.orders SET
          state = $2,
          state_reason = coalesce($3, state_reason),
          cancel_reason = CASE WHEN $2 = 'cancelled' THEN $3 ELSE cancel_reason END,
@@ -1632,7 +1632,7 @@ export async function transitionOrder(db, actor, orderId, to, { reason = null, c
     let updated = rows[0];
     if (["cancelled", "rejected"].includes(to) && order.slot_id
         && ["scheduled_pending_acceptance", "scheduled"].includes(order.state)) {
-      await q("SELECT * FROM app.release_slot($1)", [order.slot_id]);
+      await q("SELECT * FROM restaurent_app.release_slot($1)", [order.slot_id]);
     }
     await statusHistory(q, actor, updated, to, reason);
     await audit(q, actor, `order.${to}`, "orders", orderId, {
@@ -1646,7 +1646,7 @@ export async function transitionOrder(db, actor, orderId, to, { reason = null, c
 // Issue the GST invoice in the acceptance transaction. Returns the order
 // row, with invoice columns when the branch has a tax profile.
 async function issueInvoice(q, actor, order) {
-  const [{ number }] = await q("SELECT app.issue_order_invoice($1) AS number", [order.id]);
+  const [{ number }] = await q("SELECT restaurent_app.issue_order_invoice($1) AS number", [order.id]);
   if (!number || order.invoice_number === number) return order;
   await audit(q, actor, "invoice.issue", "orders", order.id, { invoiceNumber: number });
   return fetchOrder(q, order.id);
@@ -1656,7 +1656,7 @@ async function issueInvoice(q, actor, order) {
 async function releaseDueScheduled(q, actor) {
   const config = await loadConfig(q, actor);
   const lead = config.public.scheduled_release_lead_minutes;
-  const rows = await q("SELECT * FROM app.release_due_scheduled($1)",
+  const rows = await q("SELECT * FROM restaurent_app.release_due_scheduled($1)",
     [Number.isInteger(lead) && lead >= 0 && lead <= 1440 ? lead : 30]);
   for (const order of rows) {
     await statusHistory(q, actor, order, "accepted", "scheduled release");
@@ -1695,7 +1695,7 @@ export async function kotList(db, actor) {
   return withActor(db, actor, async (q) => {
     await releaseDueScheduled(q, actor);
     const rows = await q(
-      "SELECT * FROM public.chef_kot_view ORDER BY created_at, order_item_id");
+      "SELECT * FROM restaurent.chef_kot_view ORDER BY created_at, order_item_id");
     const byOrder = new Map();
     for (const r of rows) {
       if (!byOrder.has(r.order_id)) {
@@ -1726,7 +1726,7 @@ export async function orderKitchenUpdate(db, actor, input = {}) {
   }
   if (actor.role === "chef") {
     return withActor(db, actor, async (q) => {
-      const rows = await q("SELECT * FROM app.chef_update_order_state($1, $2)", [orderId, to]);
+      const rows = await q("SELECT * FROM restaurent_app.chef_update_order_state($1, $2)", [orderId, to]);
       const stub = { id: orderId, tenant_id: actor.tenantId, branch_id: actor.branchId, customer_id: null };
       await statusHistory(q, actor, stub, to);
       await audit(q, actor, `order.${to}`, "orders", orderId, {});
@@ -1754,12 +1754,12 @@ export async function orderAssignDelivery(db, actor, input = {}) {
         `cannot assign delivery while order is ${order.state}`, 409,
         { current_state: order.state });
     }
-    const valid = await q("SELECT app.validate_delivery_member($1) AS ok", [deliveryId]);
+    const valid = await q("SELECT restaurent_app.validate_delivery_member($1) AS ok", [deliveryId]);
     if (!valid[0].ok) {
       throw new ApiError("VALIDATION_ERROR", "deliveryMembershipId is not an active delivery member of this branch");
     }
     const rows = await q(
-      `UPDATE public.orders SET assigned_delivery_membership_id = $2, updated_at = now()
+      `UPDATE restaurent.orders SET assigned_delivery_membership_id = $2, updated_at = now()
         WHERE id = $1 AND state = $3 RETURNING *`, [orderId, deliveryId, order.state]);
     if (!rows.length) {
       throw new ApiError("STATE_CONFLICT", "order state changed concurrently; retry", 409);
@@ -1773,7 +1773,7 @@ export async function deliveryAssignedList(db, actor) {
   requireRole(actor, ["delivery"], "delivery_assigned_list");
   return withActor(db, actor, async (q) => {
     const rows = await q(
-      "SELECT * FROM public.delivery_assigned_view ORDER BY created_at");
+      "SELECT * FROM restaurent.delivery_assigned_view ORDER BY created_at");
     return {
       orders: rows.map((r) => ({
         orderId: r.order_id, orderNumber: num(r.order_number), state: r.state,
@@ -1798,7 +1798,7 @@ export async function orderDeliveryUpdate(db, actor, input = {}) {
     if (to === "picked_up") throw new ApiError("FORBIDDEN_SCOPE", "delivery cannot mark picked_up", 403);
     return withActor(db, actor, async (q) => {
       const rows = await q(
-        "SELECT * FROM app.delivery_update_order_state($1, $2, $3)",
+        "SELECT * FROM restaurent_app.delivery_update_order_state($1, $2, $3)",
         [orderId, to, input.reason ?? null]);
       const stub = { id: orderId, tenant_id: actor.tenantId, branch_id: actor.branchId, customer_id: null };
       await statusHistory(q, actor, stub, to, input.reason ?? null);
@@ -1824,7 +1824,7 @@ export async function paymentRecord(db, actor, input = {}) {
   }
   const reference = optionalString(input.reference, "reference");
   // Finding 6: recordPaymentInTx locks the order row FOR UPDATE via
-  // app.record_payment_amount, validates amount <= collect under the lock
+  // restaurent_app.record_payment_amount, validates amount <= collect under the lock
   // and applies collect/payment_state + payment row + audit atomically.
   return withActor(db, actor, (q) =>
     recordPaymentInTx(q, actor, orderId, { amount, method, reference }));
@@ -1852,7 +1852,7 @@ export async function menuItemCreate(db, actor, input = {}) {
   return withActor(db, actor, async (q) => {
     const id = randomUUID();
     await q(
-      `INSERT INTO public.menu_item
+      `INSERT INTO restaurent.menu_item
          (id, tenant_id, name, description, category, is_veg, price_paise,
           gst_rate_bp, hsn_sac, is_available, sort_order)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
@@ -1863,22 +1863,22 @@ export async function menuItemCreate(db, actor, input = {}) {
     );
     for (const sessionName of input.sessions ?? []) {
       const sessions = await q(
-        "SELECT id FROM public.menu_session WHERE tenant_id = $1 AND name = $2",
+        "SELECT id FROM restaurent.menu_session WHERE tenant_id = $1 AND name = $2",
         [actor.tenantId, sessionName]);
       if (sessions.length) {
         await q(
-          "INSERT INTO public.menu_item_session (tenant_id, menu_item_id, session_id) VALUES ($1,$2,$3)",
+          "INSERT INTO restaurent.menu_item_session (tenant_id, menu_item_id, session_id) VALUES ($1,$2,$3)",
           [actor.tenantId, id, sessions[0].id]);
       }
     }
     for (const variant of input.variants ?? []) {
       await q(
-        "INSERT INTO public.menu_variant (tenant_id, menu_item_id, name, price_paise) VALUES ($1,$2,$3,$4)",
+        "INSERT INTO restaurent.menu_variant (tenant_id, menu_item_id, name, price_paise) VALUES ($1,$2,$3,$4)",
         [actor.tenantId, id, variant.name, variant.pricePaise ?? variant.price_paise]);
     }
     for (const addon of input.addons ?? []) {
       await q(
-        "INSERT INTO public.menu_addon (tenant_id, menu_item_id, name, price_paise) VALUES ($1,$2,$3,$4)",
+        "INSERT INTO restaurent.menu_addon (tenant_id, menu_item_id, name, price_paise) VALUES ($1,$2,$3,$4)",
         [actor.tenantId, id, addon.name, addon.pricePaise ?? addon.price_paise]);
     }
     await audit(q, actor, "menu_item.create", "menu_item", id, { name: input.name });
@@ -1903,7 +1903,7 @@ export async function menuItemUpdate(db, actor, input = {}) {
   return withActor(db, actor, async (q) => {
     const sets = entries.map(([col], i) => `${col} = $${i + 2}`).join(", ");
     const rows = await q(
-      `UPDATE public.menu_item SET ${sets} WHERE id = $1 AND tenant_id = $${entries.length + 2}
+      `UPDATE restaurent.menu_item SET ${sets} WHERE id = $1 AND tenant_id = $${entries.length + 2}
        RETURNING *`,
       [itemId, ...entries.map(([, v]) => v), actor.tenantId],
     );
@@ -1927,10 +1927,10 @@ export async function menuItemAvailabilitySet(db, actor, input = {}) {
   }
   return withActor(db, actor, async (q) => {
     if (actor.role === "chef") {
-      await q("SELECT * FROM app.chef_set_item_availability($1, $2)", [itemId, isAvailable]);
+      await q("SELECT * FROM restaurent_app.chef_set_item_availability($1, $2)", [itemId, isAvailable]);
     } else {
       const rows = await q(
-        "UPDATE public.menu_item SET is_available = $2 WHERE id = $1 RETURNING id",
+        "UPDATE restaurent.menu_item SET is_available = $2 WHERE id = $1 RETURNING id",
         [itemId, isAvailable]);
       if (!rows.length) throw new ApiError("NOT_FOUND", "menu item not found", 404);
     }
@@ -1954,7 +1954,7 @@ export async function dailySales(db, actor, input = {}) {
       "SELECT coalesce($1::date, (now() AT TIME ZONE $2)::date)::text AS day", [date, tz]);
     const orders = await q(
       `SELECT state, count(*)::int AS orders, coalesce(sum(total_paise),0) AS gross_paise
-         FROM public.orders
+         FROM restaurent.orders
         WHERE tenant_id = $1 AND created_at >= ($2::date::timestamp AT TIME ZONE $3)
           AND created_at < (($2::date + 1)::timestamp AT TIME ZONE $3)
         GROUP BY state ORDER BY state`,
@@ -1962,7 +1962,7 @@ export async function dailySales(db, actor, input = {}) {
     );
     const payments = await q(
       `SELECT method, count(*)::int AS payments, coalesce(sum(amount_paise),0) AS collected_paise
-         FROM public.payment
+         FROM restaurent.payment
         WHERE tenant_id = $1 AND created_at >= ($2::date::timestamp AT TIME ZONE $3)
           AND created_at < (($2::date + 1)::timestamp AT TIME ZONE $3)
           AND state IN ('paid','partially_paid')
@@ -2009,7 +2009,7 @@ export async function createStaffInvite(db, actor, input = {}) {
     // ON CONFLICT DO NOTHING + regenerate retries inside the same
     // transaction (a raised unique-violation would abort it).
     const { code, rows } = await withCodePrefixRetry(async (candidate) => q(
-      `INSERT INTO public.activation_code
+      `INSERT INTO restaurent.activation_code
            (tenant_id, branch_id, code_type, lookup_prefix, code_hmac, invite_role,
             invited_phone_e164, expires_at, issued_by)
          VALUES ($1,$2,'staff_invite',$3,$4,$5,$6, now() + interval '7 days', $7)
@@ -2073,7 +2073,7 @@ function pickConfig(fields, input, label) {
 
 async function compositionBranch(q, actor) {
   const rows = await q(
-    `SELECT branch_id FROM public.branch_tax_profile
+    `SELECT branch_id FROM restaurent.branch_tax_profile
       WHERE tenant_id = $1 AND scheme = 'composition' LIMIT 1`, [actor.tenantId]);
   return rows.length > 0;
 }
@@ -2095,7 +2095,7 @@ export async function configUpdate(db, actor, input = {}) {
   }
   return withActor(db, actor, async (q) => {
     const [row] = await q(
-      "SELECT config_version, public_config FROM public.tenant_config WHERE tenant_id = $1 FOR UPDATE",
+      "SELECT config_version, public_config FROM restaurent.tenant_config WHERE tenant_id = $1 FOR UPDATE",
       [actor.tenantId]);
     if (!row) throw new ApiError("NOT_FOUND", "tenant config not found", 404);
     if (row.config_version !== input.expectedVersion) {
@@ -2117,7 +2117,7 @@ export async function configUpdate(db, actor, input = {}) {
       throw validationError("a composition-scheme branch cannot charge GST");
     }
     const [saved] = await q(
-      `UPDATE public.tenant_config
+      `UPDATE restaurent.tenant_config
           SET public_config = $2::jsonb, config_version = config_version + 1, updated_at = now()
         WHERE tenant_id = $1 RETURNING config_version, public_config`,
       [actor.tenantId, JSON.stringify(next)]);
@@ -2141,8 +2141,8 @@ export async function branchTaxList(db, actor) {
     branches: (await q(
       `SELECT b.id AS branch_id, b.name AS branch_name, p.legal_name, p.address,
               p.gstin, p.scheme, p.invoice_prefix
-         FROM public.branch b
-         LEFT JOIN public.branch_tax_profile p
+         FROM restaurent.branch b
+         LEFT JOIN restaurent.branch_tax_profile p
            ON p.tenant_id = b.tenant_id AND p.branch_id = b.id
         WHERE b.tenant_id = $1 ORDER BY b.created_at`, [actor.tenantId])).map(taxProfile),
   }));
@@ -2168,19 +2168,19 @@ export async function branchTaxSet(db, actor, input = {}) {
   }
   return withActor(db, actor, async (q) => {
     const [branch] = await q(
-      "SELECT name FROM public.branch WHERE tenant_id = $1 AND id = $2", [actor.tenantId, branchId]);
+      "SELECT name FROM restaurent.branch WHERE tenant_id = $1 AND id = $2", [actor.tenantId, branchId]);
     if (!branch) throw new ApiError("NOT_FOUND", "branch not found", 404);
     const config = await loadConfig(q, actor);
     if (scheme === "composition" && config.public.gst?.enabled !== false) {
       throw validationError("switch GST off before choosing the composition scheme");
     }
     const taken = await q(
-      `SELECT 1 FROM public.branch_tax_profile
+      `SELECT 1 FROM restaurent.branch_tax_profile
         WHERE tenant_id = $1 AND invoice_prefix = $2 AND branch_id <> $3`,
       [actor.tenantId, invoicePrefix, branchId]);
     if (taken.length) throw validationError("another branch already uses this invoice prefix");
     const [row] = await q(
-      `INSERT INTO public.branch_tax_profile
+      `INSERT INTO restaurent.branch_tax_profile
          (tenant_id, branch_id, legal_name, address, gstin, scheme, invoice_prefix)
        VALUES ($1,$2,$3,$4,$5,$6,$7)
        ON CONFLICT (tenant_id, branch_id) DO UPDATE SET
@@ -2203,7 +2203,7 @@ export async function staffList(db, actor) {
   requireRole(actor, ["owner", "manager"], "staff_list");
   return withActor(db, actor, async (q) => ({
     staff: (await q(
-      `SELECT * FROM public.membership
+      `SELECT * FROM restaurent.membership
         WHERE tenant_id = $1 AND ($2::uuid IS NULL OR branch_id = $2)
         ORDER BY role, display_name NULLS LAST, created_at`,
       [actor.tenantId, actor.branchId])).map(staffRow),
@@ -2222,7 +2222,7 @@ export async function staffUpdate(db, actor, input = {}) {
   if (status === null && displayName === null && email === null) throw validationError("nothing to change");
   return withActor(db, actor, async (q) => {
     const [current] = await q(
-      "SELECT * FROM public.membership WHERE tenant_id = $1 AND id = $2 FOR UPDATE",
+      "SELECT * FROM restaurent.membership WHERE tenant_id = $1 AND id = $2 FOR UPDATE",
       [actor.tenantId, id]);
     if (!current) throw new ApiError("NOT_FOUND", "staff member not found", 404);
     if (status !== null && current.role === "owner") {
@@ -2232,7 +2232,7 @@ export async function staffUpdate(db, actor, input = {}) {
       throw new ApiError("STATE_CONFLICT", `staff member is ${current.status}`, 409);
     }
     const [row] = await q(
-      `UPDATE public.membership SET status = coalesce($3, status),
+      `UPDATE restaurent.membership SET status = coalesce($3, status),
               display_name = coalesce($4, display_name), email = coalesce($5, email)
         WHERE tenant_id = $1 AND id = $2 RETURNING *`,
       [actor.tenantId, id, status, displayName, email]);
@@ -2246,7 +2246,7 @@ export async function staffUpdate(db, actor, input = {}) {
 export async function deliveryStaffList(db, actor) {
   requireRole(actor, FRONT, "delivery_staff_list");
   return withActor(db, actor, async (q) => ({
-    staff: (await q("SELECT * FROM app.list_delivery_members()")).map((r) => ({
+    staff: (await q("SELECT * FROM restaurent_app.list_delivery_members()")).map((r) => ({
       membershipId: r.membership_id, branchId: r.branch_id,
       displayName: r.display_name, phoneLast4: r.phone_last4,
     })),
@@ -2269,8 +2269,8 @@ export async function auditList(db, actor, input = {}) {
   return withActor(db, actor, async (q) => {
     const rows = await q(
       `SELECT a.*, a.created_at::text AS cursor_at, m.display_name, m.phone_e164
-         FROM public.audit_log a
-         LEFT JOIN public.membership m ON m.id = a.actor_id AND m.tenant_id = a.tenant_id
+         FROM restaurent.audit_log a
+         LEFT JOIN restaurent.membership m ON m.id = a.actor_id AND m.tenant_id = a.tenant_id
         WHERE a.tenant_id = $1
           AND ($2::uuid IS NULL OR a.entity_id = $2)
           AND ($3::text IS NULL OR a.action = $3)
@@ -2342,7 +2342,7 @@ export async function dispatchTool(db, actor, toolName, input = {}) {
   // A token lives 12 hours; a suspended staff member loses access now.
   if (actor && STAFF.includes(actor.role)) {
     const [{ active }] = await withActor(db, actor,
-      (q) => q("SELECT app.actor_is_active() AS active"));
+      (q) => q("SELECT restaurent_app.actor_is_active() AS active"));
     if (!active) {
       throw new ApiError("UNAUTHENTICATED", "your staff access has been switched off", 401);
     }

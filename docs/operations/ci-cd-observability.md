@@ -2,19 +2,19 @@
 
 Design refs: §18.9 step 8, §8.9 (Supabase), §13.6 (data policy),
 §6.3 (testing). Status: **CI runs; deployment is a plan only**. Nothing is deployed,
-no hosting/Supabase project exists yet, no secrets are stored anywhere.
+nothing is installed on the servers yet, no secrets are stored anywhere.
 
 ## Environments / topology
 
 | Env | Purpose | Supabase | Services | Deploy trigger (once enabled) |
 |---|---|---|---|---|
 | local | Dev machine | Supabase CLI local stack or dev project | node/flutter run | manual |
-| dev | Integration, spikes | Hosted project, ap-south-1 | TS services on chosen host | manual from branch |
-| stage | Pre-prod, RLS/isolation suite, pilot rehearsal | Hosted project, ap-south-1 | Same images as prod | merge to main |
-| prod | Real tenants | Hosted project, ap-south-1, PITR tier | Tagged release | manual approval on tag |
+| dev | Integration, spikes | Self-hosted, Dev VPS | TS services on chosen host | manual from branch |
+| stage | Pre-prod, RLS/isolation suite, pilot rehearsal | None yet: Dev VPS is used first | Same images as prod | merge to main |
+| prod | Real tenants | Self-hosted, production VPS | Tagged release | manual approval on tag |
 
-Rules: separate Supabase project per environment; fictional seed data only
-outside prod; Core connects as restricted `core_app` with per-transaction
+Rules: separate server, database and secrets per environment; fictional seed data only
+outside prod; Core connects as restricted `restaurent_core` with per-transaction
 `SET LOCAL` claims under forced RLS; **no direct table grants** to
 `anon`/`authenticated` and no DB credential in app/web/agent/gateway;
 `service_role` key only in named background jobs (security ADR §3), never
@@ -28,7 +28,8 @@ On every pull request and push to main:
 
 - `node`: lint, typecheck, `npm test` (unit, contract, web), RLS on PGlite.
 - `postgres`: all migrations as a non-superuser owner, then Core as
-  `core_app` with concurrent accepts, on a `postgres:16` service.
+  `restaurent_core` with concurrent accepts, on a `postgres:16` service.
+- `supabase`: our schemas beside another app's on Supabase's Postgres image.
 - `android`: analyze, unit tests, the Phase 1 demo through the app's screens
   against a real Core, and a debug APK kept 14 days as an artifact.
 - `secrets`: fails on live-looking keys.
@@ -93,9 +94,8 @@ On every pull request and push to main:
 
 ## Backups / PITR / data policy
 
-- Hosted Supabase PITR tier for prod (D16/D11): objectives RPO <= 1h,
-  RTO <= 4h (§18.8 D11 recommendation); confirm tier cost vs subscription
-  economics before publishing prices.
+- Self-hosted: dumps are the owner's job, see `self-hosted-supabase.md`. The
+  RPO <= 1h objective (D11) needs hourly dumps; there is no PITR yet.
 - Restore drill before pilot and quarterly: restore to a scratch project,
   run RLS suite + order-history spot checks, record duration. A backup
   never restored is a hope, not a backup.

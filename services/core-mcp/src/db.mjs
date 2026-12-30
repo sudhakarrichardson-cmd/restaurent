@@ -3,13 +3,13 @@
 // Two backends, same SQL:
 //   * DATABASE_URL / CORE_APP_DATABASE_URL set -> `pg` driver (hosted
 //     Supabase / any Postgres). Core's login must be the restricted
-//     `core_app` role (or a role allowed to SET ROLE core_app); every
-//     request transaction runs SET LOCAL ROLE core_app + app.* claims.
+//     `restaurent_core` role (or a role allowed to SET ROLE restaurent_core); every
+//     request transaction runs SET LOCAL ROLE restaurent_core + app.* claims.
 //   * otherwise -> in-process PGlite (real Postgres WASM) for local demo
 //     and tests. Migrations are applied on boot; seed separately
 //     (scripts/seed-demo.mjs / createCore({seedDemo:true})).
 //
-// migrate() is tracked, never replayed: public.schema_migrations records
+// migrate() is tracked, never replayed: restaurent.schema_migrations records
 // each applied file (name + sha256 checksum) in the SAME transaction as
 // the migration itself, and boot applies only unapplied files, in order.
 // (Replaying 0001 after 0002/0003 extended its views crashed persistent
@@ -45,20 +45,16 @@ export function migrationFiles() {
 // the schema but no schema_migrations rows (see runMigrations). New
 // migrations do not need a marker: tracking exists from their first boot.
 const LEGACY_MARKERS = {
-  "0001_phase0_core.sql": "to_regclass('public.tenant') IS NOT NULL",
-  "0002_vertical_slice.sql": "to_regclass('public.menu_session') IS NOT NULL",
+  "0001_phase0_core.sql": "to_regclass('restaurent.tenant') IS NOT NULL",
+  "0002_vertical_slice.sql": "to_regclass('restaurent.menu_session') IS NOT NULL",
   "0003_reviewer_fixes.sql":
-    "to_regprocedure('app.record_payment_amount(uuid, bigint)') IS NOT NULL",
+    "to_regprocedure('restaurent_app.record_payment_amount(uuid, bigint)') IS NOT NULL",
 };
 
-// 0001 was corrected before any hosted database existed: it used
-// ALTER ROLE ... NOSUPERUSER, which a hosted Supabase owner may not run. A
-// local database that applied the first version has the same schema, so its
-// recorded checksum is still accepted. Do not add to this list for a
-// migration that has reached a hosted database.
-const ACCEPTED_OLD_CHECKSUMS = {
-  "0001_phase0_core.sql": ["0dfb5c9c21fd04c14371c6d83139e058cd36ff446fae06bb552bd5f17a7cacd7"],
-};
+// Checksums of earlier versions of a migration that are still accepted. Empty:
+// no version before the restaurent schema reached a server. Never edit a
+// migration that has.
+const ACCEPTED_OLD_CHECKSUMS = {};
 
 // Migration files carry exactly one outer BEGIN;/COMMIT; pair (so they
 // also run standalone via psql / Supabase CLI). The runner strips that
@@ -89,35 +85,36 @@ async function runMigrations(session) {
     };
   });
 
-  // Tracking table: migration-owner only. No grants to core_app /
+  // Tracking table: migration-owner only. No grants to restaurent_core /
   // anon / authenticated / PUBLIC (roles may not exist yet on a fresh
   // DB — 0001 creates them — hence the conditional revokes).
   await session.exec(`
-    CREATE TABLE IF NOT EXISTS public.schema_migrations (
+    CREATE SCHEMA IF NOT EXISTS restaurent;
+    CREATE TABLE IF NOT EXISTS restaurent.schema_migrations (
       name       text PRIMARY KEY,
       checksum   text NOT NULL,
       applied_at timestamptz NOT NULL DEFAULT now()
     );
-    REVOKE ALL ON TABLE public.schema_migrations FROM PUBLIC;
+    REVOKE ALL ON TABLE restaurent.schema_migrations FROM PUBLIC;
     DO $$ BEGIN
-      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'core_app') THEN
-        REVOKE ALL ON TABLE public.schema_migrations FROM core_app;
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'restaurent_core') THEN
+        REVOKE ALL ON TABLE restaurent.schema_migrations FROM restaurent_core;
       END IF;
       IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
-        REVOKE ALL ON TABLE public.schema_migrations FROM anon;
+        REVOKE ALL ON TABLE restaurent.schema_migrations FROM anon;
       END IF;
       IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
-        REVOKE ALL ON TABLE public.schema_migrations FROM authenticated;
+        REVOKE ALL ON TABLE restaurent.schema_migrations FROM authenticated;
       END IF;
     END $$;
   `);
 
   const recorded = new Map(
-    (await session.query("SELECT name, checksum FROM public.schema_migrations"))
+    (await session.query("SELECT name, checksum FROM restaurent.schema_migrations"))
       .map((r) => [r.name, r.checksum]),
   );
   const record = (file) => session.query(
-    "INSERT INTO public.schema_migrations (name, checksum) VALUES ($1, $2)",
+    "INSERT INTO restaurent.schema_migrations (name, checksum) VALUES ($1, $2)",
     [file.name, file.checksum],
   );
 
@@ -191,7 +188,7 @@ const CLAIM_GUCS = {
 };
 
 async function setClaims(q, claims) {
-  await q("SET LOCAL ROLE core_app");
+  await q("SET LOCAL ROLE restaurent_core");
   for (const [key, guc] of Object.entries(CLAIM_GUCS)) {
     const value = claims?.[key];
     await q("SELECT set_config($1, $2, true)", [guc, value == null ? "" : String(value)]);
@@ -208,11 +205,10 @@ class PgliteDb {
 
   async init() {
     const { PGlite } = await import("@electric-sql/pglite");
-    const { pgcrypto } = await import("@electric-sql/pglite/contrib/pgcrypto");
     if (this.dataDir) mkdirSync(this.dataDir, { recursive: true });
     this.db = this.dataDir
-      ? new PGlite(this.dataDir, { extensions: { pgcrypto } })
-      : new PGlite({ extensions: { pgcrypto } });
+      ? new PGlite(this.dataDir)
+      : new PGlite();
     await this.db.waitReady;
     return this;
   }

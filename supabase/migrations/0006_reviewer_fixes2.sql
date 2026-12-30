@@ -10,7 +10,7 @@
 --     unique expression index (duplicate app_id can no longer resolve to
 --     an arbitrary tenant). If existing data already duplicates an app_id
 --     this migration fails loudly — fix the config, never pick a winner.
---   * app.pa_resolve_app: a CONFIGURED branch_id that is invalid/inactive/
+--   * restaurent_app.pa_resolve_app: a CONFIGURED branch_id that is invalid/inactive/
 --     another tenant's resolves to NULL branch (Core then fails with a
 --     config error after HMAC) — no silent fallback to the first branch.
 --     Fallback to first active branch only when branch_id is not set.
@@ -26,7 +26,7 @@ BEGIN;
 -- order history must survive membership removal. Creator role is a snapshot
 -- because a membership's role can change after the order was taken.
 -- ----------------------------------------------------------------------------
-ALTER TABLE public.orders
+ALTER TABLE restaurent.orders
   ADD COLUMN IF NOT EXISTS source text
     CHECK (source IS NULL OR source IN
       ('web','whatsapp','telegram','counter','phone','android_app','pa',
@@ -43,15 +43,15 @@ ALTER TABLE public.orders
 -- channel gains the manual sources (legacy 'manual' stays allowed so rows
 -- written before this migration remain valid; new manual rows use
 -- manual_phone/manual_walk_in as both channel and source).
-ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS orders_channel_check;
-ALTER TABLE public.orders ADD CONSTRAINT orders_channel_check
+ALTER TABLE restaurent.orders DROP CONSTRAINT IF EXISTS orders_channel_check;
+ALTER TABLE restaurent.orders ADD CONSTRAINT orders_channel_check
   CHECK (channel IN ('web','whatsapp','telegram','counter','phone',
                      'android_app','pa','manual',
                      'manual_phone','manual_walk_in'));
 
 -- Backfill provenance for pre-existing rows from the channel we do know.
-UPDATE public.orders SET source = channel WHERE source IS NULL;
-UPDATE public.orders SET entry_surface = CASE channel
+UPDATE restaurent.orders SET source = channel WHERE source IS NULL;
+UPDATE restaurent.orders SET entry_surface = CASE channel
     WHEN 'web' THEN 'customer_web'
     WHEN 'pa' THEN 'pa_connector'
     WHEN 'whatsapp' THEN 'chat'
@@ -62,14 +62,14 @@ UPDATE public.orders SET entry_surface = CASE channel
  WHERE entry_surface IS NULL;
 
 CREATE INDEX IF NOT EXISTS orders_tenant_source_idx
-  ON public.orders (tenant_id, source, created_at);
+  ON restaurent.orders (tenant_id, source, created_at);
 CREATE INDEX IF NOT EXISTS orders_tenant_created_by_idx
-  ON public.orders (tenant_id, created_by, created_at)
+  ON restaurent.orders (tenant_id, created_by, created_at)
   WHERE created_by IS NOT NULL;
 
 -- Status history carries the same provenance snapshot (FR-MAN-08: order
 -- row, order_status_history and audit_event all record it).
-ALTER TABLE public.order_status_history
+ALTER TABLE restaurent.order_status_history
   ADD COLUMN IF NOT EXISTS source text
     CHECK (source IS NULL OR source IN
       ('web','whatsapp','telegram','counter','phone','android_app','pa',
@@ -88,19 +88,19 @@ ALTER TABLE public.order_status_history
 -- two tenants claiming one app_id is a config error, never a coin flip.
 -- ----------------------------------------------------------------------------
 CREATE UNIQUE INDEX IF NOT EXISTS tenant_config_pa_app_id_uidx
-  ON public.tenant_config ((owner_config->'pa_connector'->>'app_id'))
+  ON restaurent.tenant_config ((owner_config->'pa_connector'->>'app_id'))
   WHERE owner_config->'pa_connector'->>'app_id' IS NOT NULL
     AND owner_config->'pa_connector'->>'app_id' <> '';
 
 -- ----------------------------------------------------------------------------
--- app.pa_resolve_app v2 (return shape grows, so DROP + CREATE).
+-- restaurent_app.pa_resolve_app v2 (return shape grows, so DROP + CREATE).
 -- Configured-but-invalid branch_id -> branch_id NULL (hard config error in
 -- Core after HMAC verification); only an UNSET branch_id falls back to the
 -- first active branch. capabilities/order_types/scheduled_enabled let Core
 -- enforce declared PA capabilities (scheduled/delivery/takeaway/cancel).
 -- ----------------------------------------------------------------------------
-DROP FUNCTION IF EXISTS app.pa_resolve_app(text);
-CREATE FUNCTION app.pa_resolve_app(p_app_id text)
+DROP FUNCTION IF EXISTS restaurent_app.pa_resolve_app(text);
+CREATE FUNCTION restaurent_app.pa_resolve_app(p_app_id text)
 RETURNS TABLE (
   tenant_id uuid,
   branch_id uuid,
@@ -117,18 +117,18 @@ RETURNS TABLE (
   order_types jsonb,
   scheduled_enabled boolean
 )
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = restaurent, pg_temp AS $$
   SELECT
     tc.tenant_id,
     CASE
       WHEN nullif(btrim(coalesce(
              tc.owner_config->'pa_connector'->>'branch_id', '')), '')
              IS NOT NULL
-        THEN (SELECT b.id FROM public.branch b
+        THEN (SELECT b.id FROM restaurent.branch b
                WHERE b.tenant_id = tc.tenant_id AND b.status = 'active'
                  AND b.id::text =
                    btrim(tc.owner_config->'pa_connector'->>'branch_id'))
-      ELSE (SELECT b.id FROM public.branch b
+      ELSE (SELECT b.id FROM restaurent.branch b
              WHERE b.tenant_id = tc.tenant_id AND b.status = 'active'
              ORDER BY b.created_at LIMIT 1)
     END AS branch_id,
@@ -172,15 +172,15 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
                'true') = 'true'
       ELSE true
     END AS scheduled_enabled
-  FROM public.tenant_config tc
-  JOIN public.tenant t ON t.id = tc.tenant_id
+  FROM restaurent.tenant_config tc
+  JOIN restaurent.tenant t ON t.id = tc.tenant_id
   WHERE tc.owner_config->'pa_connector'->>'app_id' = p_app_id
     AND t.status IN ('active','grace','demo')
 $$;
-ALTER FUNCTION app.pa_resolve_app(text) OWNER TO app_definer;
-REVOKE ALL ON FUNCTION app.pa_resolve_app(text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION app.pa_resolve_app(text) FROM anon;
-REVOKE ALL ON FUNCTION app.pa_resolve_app(text) FROM authenticated;
-GRANT EXECUTE ON FUNCTION app.pa_resolve_app(text) TO core_app;
+ALTER FUNCTION restaurent_app.pa_resolve_app(text) OWNER TO restaurent_definer;
+REVOKE ALL ON FUNCTION restaurent_app.pa_resolve_app(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION restaurent_app.pa_resolve_app(text) FROM anon;
+REVOKE ALL ON FUNCTION restaurent_app.pa_resolve_app(text) FROM authenticated;
+GRANT EXECUTE ON FUNCTION restaurent_app.pa_resolve_app(text) TO restaurent_core;
 
 COMMIT;

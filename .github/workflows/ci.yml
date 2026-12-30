@@ -27,7 +27,7 @@ jobs:
       - run: npm run test:rls
 
   # The same database code on real Postgres, with a login that is not a
-  # superuser, as on hosted Supabase.
+  # superuser, as in Supabase.
   postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -46,6 +46,26 @@ jobs:
         env:
           ALLOW_DEV_AUTH: "1"
           TEST_PG_SUPERUSER_URL: postgres://postgres:ci-only@127.0.0.1:5432/postgres
+
+  # Our schemas in a Supabase that another app also uses.
+  supabase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: supabase/postgres:17.6.1.178
+        env: { POSTGRES_PASSWORD: ci-only }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node --test tests/self-hosted-supabase.test.mjs
+        env:
+          ALLOW_DEV_AUTH: "1"
+          TEST_SUPABASE_URL: postgres://postgres:ci-only@127.0.0.1:5432/postgres
 
   android:
     runs-on: ubuntu-latest

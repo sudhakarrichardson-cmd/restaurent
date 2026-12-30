@@ -178,7 +178,7 @@ test("finding 3: OTP attempts persist across wrong tries; correct code then refu
     assert.equal(wrong.status, 401);
   }
   const rows = await db.query(
-    "SELECT attempts FROM public.otp_challenge WHERE phone_e164 = $1 AND consumed_at IS NULL",
+    "SELECT attempts FROM restaurent.otp_challenge WHERE phone_e164 = $1 AND consumed_at IS NULL",
     [phone]);
   assert.equal(rows[0].attempts, 5, "attempt increments must commit, not roll back");
   const correct = await call("/api/auth/otp/verify",
@@ -285,10 +285,10 @@ test("finding 7: idempotency hash covers note/channel/customer/distance; slot br
   const slotId = randomUUID();
   const starts = new Date(Date.now() + 3 * 60 * 60_000);
   await db.withAdmin(async (q) => {
-    await q("INSERT INTO public.branch (id, tenant_id, name) VALUES ($1,$2,'Second Branch')",
+    await q("INSERT INTO restaurent.branch (id, tenant_id, name) VALUES ($1,$2,'Second Branch')",
       [branch2, seed.tenantId]);
     await q(
-      `INSERT INTO public.slot (id, tenant_id, branch_id, starts_at, ends_at, capacity, cutoff_minutes)
+      `INSERT INTO restaurent.slot (id, tenant_id, branch_id, starts_at, ends_at, capacity, cutoff_minutes)
        VALUES ($1,$2,$3,$4,$5,10,30)`,
       [slotId, seed.tenantId, branch2, starts.toISOString(),
        new Date(starts.getTime() + 30 * 60_000).toISOString()]);

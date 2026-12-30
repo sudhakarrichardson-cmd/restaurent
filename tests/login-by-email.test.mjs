@@ -97,7 +97,7 @@ test("a code is refused if the account appeared after it was sent", async () => 
   const phone = "+919000000078";
   await ask(phone, "early@example.com");
   await db.withAdmin((q) => q(
-    "INSERT INTO public.customer (tenant_id, phone_e164) VALUES ($1,$2)", [seed.tenantId, phone]));
+    "INSERT INTO restaurent.customer (tenant_id, phone_e164) VALUES ($1,$2)", [seed.tenantId, phone]));
   await assert.rejects(enter(phone, lastCode()), code("OTP_INVALID"));
 });
 
