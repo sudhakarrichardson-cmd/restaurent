@@ -145,6 +145,7 @@ export function normConfig(d = {}, tenantSlug = "") {
     branches: (d.branches ?? []).map((b) => ({
       id: b.id, name: b.name, status: b.status ?? "active",
     })),
+    website: pub.modules?.website !== false,
     webOrdering: pub.modules?.web_ordering !== false,
     paymentMethods: pub.payment_methods ?? ["cash_on_delivery", "upi_on_delivery", "pay_at_counter"],
     deliveryEnabled: orderTypes.length ? orderTypes.includes("delivery") : true,

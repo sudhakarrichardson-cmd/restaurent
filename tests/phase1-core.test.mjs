@@ -156,6 +156,20 @@ test("module switches are enforced by the server", async () => {
   assert.equal(done.public.modules.pa_connector.enabled, false);
 });
 
+test("website words: saved one by one, checked, removable, visible to guests", async () => {
+  await setConfig({ website: { story: "Since 1998.", mapUrl: "https://maps.example/x" }, phone: "+919000000010" });
+  const guest = async () => (await ok("get_tenant_config", { tenantSlug: seed.tenantSlug })).public;
+  assert.equal((await guest()).website.story, "Since 1998.");
+  assert.match((await guest()).website.address, /Kavali/); // untouched
+  await setConfig({ website: { mapUrl: null, heroPhotoUrl: "/photos/front.jpg" } });
+  assert.equal((await guest()).website.map_url, null);
+  const { configVersion } = await ok("get_tenant_config", {}, tokens.owner);
+  for (const changes of [{ website: { mapUrl: "javascript:alert(1)" } }, { website: { heroPhotoUrl: "http://x.example/a.jpg" } },
+    { website: { heroPhotoUrl: "/photos/../server.mjs" } }, { website: { story: " " } }, { website: { html: "x" } }, { phone: "12" }]) {
+    await refused("config_update", { expectedVersion: configVersion, changes }, tokens.owner, "VALIDATION_ERROR");
+  }
+});
+
 test("config_update refuses staff, unknown keys, bad values and stale versions", async () => {
   const { configVersion } = await ok("get_tenant_config", {}, tokens.owner);
   const send = (changes, token = tokens.owner, expectedVersion = configVersion) =>

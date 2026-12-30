@@ -77,7 +77,10 @@ npm run dev:web
 
 Open <http://localhost:8080/r/demo-dosa-house>. Log in as the customer
 `9000000021`; the login code is shown on the screen for now. Delivery works for
-area `Kavali`, pincode `524201`. Stop either with Ctrl+C.
+area `Kavali`, pincode `524201`. The restaurant's public website is at
+<http://localhost:8080/site/demo-dosa-house>. (If you set up before the website
+existed, run `npm run local:setup -- --reset` once to get its demo text. That
+replaces the demo restaurant and its test orders.) Stop either with Ctrl+C.
 
 ## 5. Staff app on your phone
 
@@ -134,6 +137,12 @@ Go to the Dev server only when each line works, or you have decided it can wait.
 - [ ] A pincode other than 524201 is refused for delivery.
 - [ ] After a reload, the order still shows its progress.
 - [ ] A customer can cancel only for the first minutes.
+
+**Website** (<http://localhost:8080/site/demo-dosa-house>)
+- [ ] Story, menu, hours, address and phone show, in English and Telugu, on the
+      PC and on a phone.
+- [ ] "Order online" opens the web shop in the same language.
+- [ ] After the owner changes a price in the staff app, a reload shows it here.
 
 **Staff app**
 - [ ] The owner sees orders, sales, the menu and the activity list.

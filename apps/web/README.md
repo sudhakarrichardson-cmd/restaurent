@@ -23,6 +23,28 @@ changed in the footer "Restaurant code" box.
 (default `http://localhost:8787`) so the browser stays same-origin (no CORS).
 `GET /health` returns `{status:"ok", service:"web", coreUrl}`.
 
+## Public website
+
+`/site/<tenantSlug>` (`?lang=te` for Telugu) shows the restaurant's story, menu,
+opening hours, address, phone and delivery area, with a link to the shop.
+`site.mjs` renders it on the server from `get_tenant_config` and `menu_browse`,
+so search engines and link previews can read it and no JavaScript is needed.
+Prices and sold-out marks are always the shop's. Not set means not shown.
+
+The owner-only tool `config_update` saves the content. There is no screen for it yet.
+
+| `changes` | Shown as |
+|---|---|
+| `website.tagline`, `story`, `address` (+ `taglineTe`, `storyTe`, `addressTe`) | Text; an empty line starts a new paragraph. Without Telugu, English shows |
+| `website.mapUrl` | "Get directions"; without it, a Google Maps search for the address |
+| `website.heroPhotoUrl`, `storyPhotoUrl` | `https://...` or `/photos/<file>` (put the file in `apps/web/photos/`). Without a first photo, a drawn meal shows |
+| `phone` | Call button, on the shop too. Format `+919876543210` |
+| `modules.website` | `false` switches the website off |
+
+Opening hours are the enabled meal sessions. One address per restaurant for
+now, also when it has several branches. Heading font: Baloo Tammudu 2
+(`fonts/`, SIL Open Font License).
+
 ## SAMPLE mode
 
 If the Core API is unreachable on first load, the app automatically falls
@@ -88,8 +110,10 @@ the UI and never submitted. Kitchen note rides on the first cart line
 - `app.js` — state, rendering, i18n (en/te)
 - `core-api.js` — backend payload builders, response normalisers, API client
 - `sample-data.js` — SAMPLE-mode tool/auth implementation (same shapes as Core)
+- `site.mjs`, `site-picture.mjs`, `site.css` — public website
+- `brand.js` — readable colours from the restaurant's own colour
 - `server.mjs` — static server + `/api` proxy (`CORE_URL`, `WEB_PORT`)
-- `smoke.test.mjs` — zero-dependency tests
+- `smoke.test.mjs`, `site.test.mjs` — zero-dependency tests
 
 ## Test
 
