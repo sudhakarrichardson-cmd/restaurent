@@ -93,7 +93,8 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
       payment_methods: ["cash_on_delivery", "upi_on_delivery", "pay_at_counter"],
       modules: {
         web_ordering: true, manual_orders: true,
-        scheduled_orders: true, table_reservations: false, inventory: false,
+        scheduled_orders: true, chat_ordering: true, voice_ordering: true,
+        table_reservations: false, inventory: false,
         // PA Connector plugin: OFF by default; demo-on only via explicit
         // seed option (PA_CONNECTOR_DEMO=1 / demo:seed -- --pa).
         pa_connector: {

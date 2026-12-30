@@ -30,11 +30,9 @@ test("core-mcp GET /health", async () => {
   assert.equal(body.phase, "vertical-slice");
 });
 
-test("core-mcp POST /mcp transport not implemented yet (tools via /api/tools)", async () => {
+test("core-mcp POST /mcp refuses a caller without a chat token", async () => {
   const res = await fetch(`${coreBase}/mcp`, { method: "POST", body: "{}" });
-  assert.equal(res.status, 501);
-  const body = await res.json();
-  assert.equal(body.error.code, -32601);
+  assert.equal(res.status, 401);
 });
 
 test("core-mcp unknown route is 404 JSON", async () => {
