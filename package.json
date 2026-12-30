@@ -17,15 +17,15 @@
   "scripts": {
     "test": "node --env-file=scripts/dev.env --test tests/*.test.mjs packages/contracts/*.test.mjs apps/web/*.test.mjs",
     "test:rls": "node scripts/run-rls.mjs",
-    "lint": "eslint --config scripts/eslint.config.mjs services/core-mcp packages/contracts scripts tests && node scripts/check.mjs",
+    "lint": "eslint --config scripts/eslint.config.mjs services packages/contracts scripts tests && node scripts/check.mjs",
     "typecheck": "tsc --noEmit -p scripts/tsconfig.json",
     "db:setup": "node --env-file-if-exists=.env scripts/setup-database.mjs",
     "local:setup": "node scripts/local-setup.mjs",
     "demo:seed": "node --env-file=scripts/dev.env scripts/seed-demo.mjs",
     "dev:core": "node --env-file=scripts/dev.env --env-file-if-exists=.env services/core-mcp/src/server.mjs",
     "dev:web": "node apps/web/server.mjs",
-    "dev:agent": "node services/agent/src/index.mjs",
-    "dev:gateway": "node services/gateway/src/index.mjs"
+    "dev:chat": "node --env-file=scripts/dev.env --env-file-if-exists=.env services/gateway/src/index.mjs",
+    "pa:register": "node --env-file=scripts/dev.env --env-file-if-exists=.env scripts/pa-register.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.4",

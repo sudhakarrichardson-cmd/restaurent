@@ -214,8 +214,8 @@ $$;
 
 -- Which restaurant is this chat for? A restaurant's own number or bot always
 -- wins; then the restaurant named in the link; then the earlier choice.
--- owner_config.channels.<channel> = { "endpoint": "<number or bot id>",
--- "token_env": "<NAME of the server variable that holds its token>" }.
+-- owner_config.channels.<channel> = { "endpoint": "<number or bot id>" }. The
+-- number's own access token stays with the gateway, never in the database.
 CREATE OR REPLACE FUNCTION restaurent_app.chat_resolve(
   p_channel text, p_endpoint text, p_external_id text, p_slug text, p_phone text)
 RETURNS TABLE (tenant_id uuid, slug text, phone_e164 text, own_endpoint boolean)
@@ -296,7 +296,7 @@ END $$;
 CREATE OR REPLACE FUNCTION restaurent_app.chat_outbox_claim(p_channels text[], p_limit integer)
 RETURNS TABLE (id uuid, tenant_id uuid, channel text, endpoint text, external_id text,
                kind text, body text, template text, params jsonb, buttons jsonb,
-               language text, window_open boolean, token_env text)
+               language text, window_open boolean)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = restaurent, pg_temp AS $$
 BEGIN
   IF restaurent_app.role() IS DISTINCT FROM 'channel' THEN
@@ -322,11 +322,8 @@ BEGIN
     SELECT m.id, m.tenant_id, c.channel, c.endpoint, c.external_id, m.kind, m.body,
            m.template, m.params, m.buttons, c.language,
            -- WhatsApp allows free text for 24 hours after the person wrote.
-           c.channel <> 'whatsapp' OR coalesce(c.last_inbound_at > now() - interval '24 hours', false),
-           CASE WHEN tc.owner_config->'channels'->c.channel->>'endpoint' = c.endpoint
-                THEN tc.owner_config->'channels'->c.channel->>'token_env' END
+           c.channel <> 'whatsapp' OR coalesce(c.last_inbound_at > now() - interval '24 hours', false)
       FROM taken m JOIN restaurent.conversation c ON c.id = m.conversation_id
-      LEFT JOIN restaurent.tenant_config tc ON tc.tenant_id = m.tenant_id
      ORDER BY m.seq;
 END $$;
 

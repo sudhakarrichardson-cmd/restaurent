@@ -10,8 +10,8 @@
 import { createHmac } from "node:crypto";
 import { ApiError, allowDevAuth, normalizePhone, safeEqualHex, signToken } from "./auth.mjs";
 import {
-  TOOLS, assertUuid, audit, cartQuote, fetchItems, fetchOrder, getTenantConfig,
-  identityByPhone, iso, isPlainObject, moduleEnabled, num, optionalString,
+  TOOLS, assertOpenNow, assertUuid, audit, cartQuote, fetchItems, fetchOrder, getTenantConfig,
+  identityByPhone, iso, isPlainObject, loadConfig, moduleEnabled, num, optionalString,
   registerChat, stableStringify, validationError, withActor,
 } from "./tools.mjs";
 import { isNo, isYes } from "../../../packages/contracts/chat-words.mjs";
@@ -184,7 +184,7 @@ async function outbox(db, input) {
     messages: rows.map((m) => ({
       id: m.id, channel: m.channel, endpoint: m.endpoint, externalId: m.external_id,
       kind: m.kind, text: renderMessage(m), buttons: m.buttons ?? [], language: m.language,
-      template: m.template, params: m.params, windowOpen: m.window_open, tokenEnv: m.token_env,
+      template: m.template, params: m.params, windowOpen: m.window_open,
     })),
   };
 }
@@ -269,6 +269,8 @@ async function orderBill(db, actor, input) {
   }
   const priced = await cartQuote(db, actor, input);
   return withActor(db, actor, async (q) => {
+    // Refuse now rather than after the customer has said yes.
+    if (!input.slotId) await assertOpenNow(q, actor, (await loadConfig(q, actor)).public, priced.lines);
     const [address] = delivery && input.addressId ? await q(
       "SELECT line1, line2, city, pincode FROM restaurent.customer_address WHERE id = $1",
       [assertUuid(input.addressId, "addressId")]) : [];

@@ -242,7 +242,7 @@ test("a second restaurant: shared number asks which one, own number never does",
   // The owner of one restaurant is only a customer of another.
   assert.equal((await says(DEMO_PHONES.owner, "hi", { slug: "second-place" })).role, "customer");
   await db.withAdmin((q) => q(`UPDATE restaurent.tenant_config SET owner_config =
-    '{"channels":{"whatsapp":{"endpoint":"own-1","token_env":"WA_SECOND_TOKEN"}}}' WHERE tenant_id = $1`, [other]));
+    '{"channels":{"whatsapp":{"endpoint":"own-1"}}}' WHERE tenant_id = $1`, [other]));
   assert.equal((await says(phone, "hi", { endpoint: "own-1", slug: seed.tenantSlug })).tenantSlug, "second-place");
   await db.withAdmin((q) => q(`UPDATE restaurent.tenant_config SET public_config =
     '{"modules":{"chat_ordering":false}}' WHERE tenant_id = $1`, [other]));
