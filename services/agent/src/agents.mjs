@@ -10,7 +10,6 @@ import { STATES, clock, dishes, doneText, problem, question, rupees, yesNo } fro
 import { onlyTools } from "./skills.mjs";
 import { ToolError } from "./core-client.mjs";
 
-const FRONT = ["owner", "manager", "cashier"];
 const OPEN = ["placed", "scheduled_pending_acceptance", "scheduled", "accepted", "preparing", "ready",
   "out_for_delivery", "delivery_failed"];
 

@@ -49,12 +49,12 @@ it back. Do not use `stop --no-backup`: it deletes the data.
 cd $HOME
 git clone https://github.com/sudhakarrichardson-cmd/restaurent
 cd restaurent
-git checkout claude/project-thread-qtbctg
+git checkout claude/project-thread-xp37sg
 npm ci
 npm run local:setup
 ```
 
-(The `git checkout` line is not needed once pull request 1 is merged.)
+(The `git checkout` line is not needed once the open pull requests are merged.)
 
 `local:setup` writes a `.env` file with new secrets, creates the restaurant's
 own schemas in the local Supabase, and adds the demo restaurant. It prints two
@@ -65,7 +65,7 @@ To start again with a clean demo restaurant: `npm run local:setup -- --reset`.
 
 ## 4. Start it
 
-Two PowerShell windows, both in `$HOME\restaurent`:
+Three PowerShell windows, all in `$HOME\restaurent`:
 
 ```
 npm run dev:core
@@ -75,9 +75,17 @@ npm run dev:core
 npm run dev:web
 ```
 
+```
+npm run dev:chat
+```
+
 Open <http://localhost:8080/r/demo-dosa-house>. Log in as the customer
 `9000000021`; the login code is shown on the screen for now. Delivery works for
-area `Kavali`, pincode `524201`. Stop either with Ctrl+C.
+area `Kavali`, pincode `524201`. Stop each with Ctrl+C.
+
+Chat ordering: open <http://localhost:8788>, choose who you are, and type or speak.
+No account is needed. Sentences to try, and how to connect Telegram:
+[chat guide](chat-and-agents.md).
 
 ## 5. Staff app on your phone
 
@@ -145,6 +153,17 @@ Go to the Dev server only when each line works, or you have decided it can wait.
 - [ ] The owner switches a staff member off, and that person is logged out.
 - [ ] The new owner and new cashier activate with the codes from step 3.
 
+**Chat** (test page, then Telegram if you connect it)
+- [ ] A Telugu order goes through: the bill is right, nothing is ordered before
+      "yes", and the order appears for the cashier.
+- [ ] The same with your voice.
+- [ ] The customer hears when the order is accepted, ready and on the way.
+- [ ] The owner asks for today's sales, and changes a price only after "yes".
+- [ ] The chef sees orders in chat without prices.
+- [ ] "Talk to the manager" appears under Chats in the web shop (log in there as
+      the cashier). You answer, and the assistant stays quiet until you hand back.
+- [ ] Ten sentences your real customers would say. Note each one it gets wrong.
+
 **Printing**
 - [ ] A kitchen ticket prints once, without prices, with the order note.
 - [ ] A bill prints with the right totals, GST and invoice number.
@@ -159,8 +178,8 @@ Go to the Dev server only when each line works, or you have decided it can wait.
 - [ ] After restarting the PC, orders are still there.
 - [ ] Your accountant has checked a printed GST bill.
 
-Not possible yet, and not needed for this test: online payment, WhatsApp and
-SMS codes, saving an email for a customer who first ordered by phone, and
+Not possible yet, and not needed for this test: online payment, real WhatsApp,
+WhatsApp and SMS codes, saving an email for a customer who first ordered by phone, and
 creating a real restaurant.
 
 ## If something fails
@@ -168,7 +187,7 @@ creating a real restaurant.
 | You see | Do this |
 |---|---|
 | "the local Supabase is not running" | Start Docker Desktop, then step 2's `start` command |
-| Port already in use | Another program uses 8080, 8787 or 54321 to 54324; close it |
+| Port already in use | Another program uses 8080, 8787, 8788 or 54321 to 54324; close it |
 | The phone cannot open `/health` | Same Wi-Fi? Firewall allowed for private networks? Address changed? |
 | `LOGIN_CODE_SENDER=email also needs ...` | That line in `.env` is empty |
 | "the code could not be emailed" | Check the ZeptoMail password and that the sender's domain is verified |

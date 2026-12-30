@@ -23,6 +23,7 @@ CORE_APP_DB_PASSWORD=${password}
 CORE_APP_DATABASE_URL=postgres://restaurent_core:${password}@127.0.0.1:54322/postgres
 CORE_TOKEN_SECRET=${randomBytes(32).toString("hex")}
 ACTIVATION_CODE_PEPPER=${randomBytes(32).toString("hex")}
+CHAT_GATEWAY_SECRET=${randomBytes(32).toString("hex")}
 
 # Login codes by email. While LOGIN_CODE_SENDER is empty, codes are shown on
 # the screen. To send real emails, set it to email, fill in the last three
@@ -34,6 +35,10 @@ SMTP_USER=emailapikey
 SMTP_PASSWORD=
 EMAIL_FROM=
 DEMO_LOGIN_EMAIL=
+
+# Chat (docs/chat-and-agents.md). All optional: the chat test page needs none.
+TELEGRAM_BOT_TOKEN=
+SARVAM_API_KEY=
 `;
 }
 
@@ -67,6 +72,7 @@ try {
     for (const [who, phone] of Object.entries(seed.phones)) console.log(`  ${who.padEnd(16)} ${phone}`);
   } finally { await db.close(); }
   console.log("\nNext: npm run dev:core, and in a second window npm run dev:web.");
+  console.log("Chat assistant: npm run dev:chat in a third window, then http://localhost:8788");
   console.log("Web shop: http://localhost:8080/r/demo-dosa-house");
 } catch (err) {
   const offline = err.code === "ECONNREFUSED" || err.errors?.some((e) => e.code === "ECONNREFUSED");

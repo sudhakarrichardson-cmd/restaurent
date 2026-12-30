@@ -1,6 +1,6 @@
 /* Chat test page. Speech here is the browser's own (Chrome sends the sound to
    Google); real voice messages go through the speech service instead. */
-/* global document, window, fetch, setTimeout, SpeechSynthesisUtterance */
+/* global document, window, SpeechSynthesisUtterance */
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), person = $("person"), text = $("text"), hint = $("hint"), mic = $("mic");
 const seen = {};

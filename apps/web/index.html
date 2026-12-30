@@ -31,6 +31,7 @@
       <button type="button" id="sampleToggle" class="chip-btn" aria-pressed="false">SAMPLE</button>
       <a id="callBtn" class="chip-btn" href="#" hidden data-i18n="call">Call</a>
       <button type="button" id="takeOrderBtn" class="chip-btn" hidden>Take order</button>
+      <button type="button" id="chatsBtn" class="chip-btn" hidden>Chats</button>
       <button type="button" id="authBtn" class="chip-btn" data-i18n="login">Login</button>
     </div>
   </div>
@@ -244,6 +245,26 @@
       <p id="manualError" class="error" role="alert" hidden></p>
       <button type="submit" id="manualSubmit" class="btn btn-primary btn-block">Place manual order</button>
     </form>
+  </div>
+</dialog>
+<dialog id="chatsDialog" class="drawer" aria-labelledby="chatsHeading">
+  <div class="drawer-head">
+    <button type="button" id="chatBack" class="chip-btn" hidden>← All chats</button>
+    <h2 id="chatsHeading">Chats</h2>
+    <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+  </div>
+  <div class="drawer-body">
+    <p id="chatsError" class="error" role="alert" hidden></p>
+    <div id="chatList"></div>
+    <section id="chatOpen" hidden>
+      <p id="chatState" class="muted"></p>
+      <button type="button" id="chatModeBtn" class="btn btn-secondary btn-block"></button>
+      <div id="chatMessages" class="chat-messages" role="log" aria-live="polite" tabindex="0" aria-label="Messages"></div>
+      <form id="chatForm">
+        <label><span>Your answer</span><textarea name="text" rows="2" maxlength="2000" required></textarea></label>
+        <button type="submit" class="btn btn-primary btn-block">Send</button>
+      </form>
+    </section>
   </div>
 </dialog>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

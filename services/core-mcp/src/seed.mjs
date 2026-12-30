@@ -67,6 +67,11 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
     const existing = await q("SELECT id FROM restaurent.tenant WHERE slug = $1", [DEMO_SLUG]);
     if (existing.length && !force) {
       await setLoginEmail(q, existing[0].id);
+      // A demo restaurant made before chat existed gets it switched on.
+      await q(`UPDATE restaurent.tenant_config SET config_version = config_version + 1,
+                 public_config = jsonb_set(public_config, '{modules,chat_ordering}', 'true')
+                WHERE tenant_id = $1 AND public_config->'modules'->'chat_ordering' IS NULL
+                  AND jsonb_typeof(public_config->'modules') = 'object'`, [existing[0].id]);
       return { alreadySeeded: true, tenantSlug: DEMO_SLUG, phones: DEMO_PHONES };
     }
     if (existing.length) {

@@ -14,7 +14,7 @@ import {
   identityByPhone, iso, isPlainObject, loadConfig, moduleEnabled, num, optionalString,
   registerChat, stableStringify, validationError, withActor,
 } from "./tools.mjs";
-import { isNo, isYes } from "../../../packages/contracts/chat-words.mjs";
+import { isYes } from "../../../packages/contracts/chat-words.mjs";
 import { renderMessage } from "./chat-text.mjs";
 
 const FRONT = ["owner", "manager", "cashier"];

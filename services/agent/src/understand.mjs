@@ -30,7 +30,7 @@ export function sound(word) {
     .replace(/ch/g, "C").replace(/c(?=[ei])/g, "s").replace(/[cq]/g, "k").replace(/C/g, "c")
     .replace(/sh/g, "s").replace(/ph|f/g, "p").replace(/([kgtdbj])h/g, "$1")
     .replace(/w/g, "v").replace(/z/g, "j").replace(/x/g, "ks")
-    .replace(/ee|ea|y/g, "i").replace(/oo/g, "u").replace(/ai|ei/g, "e").replace(/ou|au/g, "o")
+    .replace(/ee|ea|y/g, "i").replace(/oo/g, "u").replace(/ei/g, "e").replace(/ou|au/g, "o")
     .replace(/m(?=[bpdtk])/g, "n")
     .replace(/(.)\1+/g, "$1");
 }
@@ -54,8 +54,7 @@ function sameWord(a, b) {
   if (a === b) return true;
   if (Math.min(a.length, b.length) < 3) return false;
   if (a[0] !== b[0] && !/[aeiou]/.test(a[0] + b[0])) return false;
-  if (bones(a).length >= 2 && bones(a) === bones(b) && Math.abs(a.length - b.length) <= 2
-      && distance(a, b) <= 2) return true;
+  if (bones(a).length >= 2 && bones(a) === bones(b) && distance(a, b) <= (Math.min(a.length, b.length) >= 5 ? 2 : 1)) return true;
   return Math.max(a.length, b.length) >= 5 && distance(a, b) <= (Math.max(a.length, b.length) >= 8 ? 2 : 1);
 }
 const matches = (said, name) => said === name || !NOISE.has(said) && (sameWord(said, name)
@@ -304,7 +303,7 @@ const MEANINGS = {
   on: "on open teravandi start resume",
 };
 const NOISE = new Set(Object.values(MEANINGS).flatMap((w) => [...list(w)])
-  .concat([...list("kavali kaavaali ivvandi please want kitchen cheppu motham mottam total item items")]));
+  .concat([...list("kavali kaavaali ivvandi please want kitchen cheppu motham mottam total item items nene nenu naaku naku naa maa meeru mee vastanu vasta okasari andi garu anna akka")]));
 const TESTS = Object.fromEntries(Object.entries(MEANINGS).map(([k, w]) => [k, has(list(w))]));
 
 /** Everything the words hint at; the agents decide what matters to them. */
@@ -318,7 +317,7 @@ export function meaning(text) {
 
 const TELUGU_IN_LATIN = has(list(`kavali kaavaali ivvandi ivvu cheyyandi cheyandi enta entha unda unnaya naaku naku
   mee maa anna garu pampandi okati rendu mudu kuda kooda vaddu avunu ledu emunnayi eeroju ninna repu ekkada
-  marchandi pettandi cheppandi unchandi oka okkati konchem chestha inka mariyu daggara`));
+  marchandi pettandi cheppandi unchandi oka okkati konchem chestha inka mariyu daggara tho matladali maatladali matladandi`));
 /** te, en, or null when the message says nothing about it (just a dish name). */
 export function languageOf(text) {
   if (/[\u0C00-\u0C7F]/.test(text)) return "te";

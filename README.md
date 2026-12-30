@@ -68,6 +68,7 @@ npm run test:rls         # RLS isolation SQL suite on PGlite
 npm run lint             # ESLint (pinned) + secret/sanity check
 npm run typecheck        # tsc strict (contracts types + core TS surface)
 npm run dev:web          # customer web app
+npm run dev:chat         # chat gateway + local chat test page -> :8788
 # Manual phone/walk-in order entry: owner/manager/cashier, web "Take
 # order" after staff login + Android "Take Order" tab (docs/manual-orders.md)
 PA_CONNECTOR_DEMO=1 npm run dev:core
@@ -93,9 +94,8 @@ Android: see `apps/android/README.md`. CI builds an installable test APK
 - **First slice (§18.11):** backend done (activation + OTP, menu/sessions,
   server-side `cart_quote` + GST, scheduled slots, order lifecycle,
   KOT/delivery role views, cash/UPI-on-delivery, audit, RLS tests).
-  Deferred: WhatsApp/Telegram, agents/voice, online payment, inventory,
-  employee, reservations, offline, wizard/billing, full console, MCP
-  transport.
+  Deferred: online payment, inventory,
+  employee, reservations, offline, wizard/billing, full console.
 
 - **Phase 1 (`0007_phase1_core.sql`):** GST invoices numbered at
   acceptance, owner settings and module switches (`config_update`), staff
@@ -125,6 +125,12 @@ Android: see `apps/android/README.md`. CI builds an installable test APK
   you. Port 587 also works. The phone number stays the identity;
   with email codes it is not itself verified. A code goes only to the
   email saved on the account.
+
+- **Phase 2 (`0010_chat.sql`):** ordering and running the restaurant by chat,
+  in Telugu and English: 9 agents that reach data only through Core's MCP
+  endpoint, a WhatsApp/Telegram gateway, voice, human handover, PA
+  registration command. See [docs/chat-and-agents.md](docs/chat-and-agents.md).
+  Not done: a test with real WhatsApp, Telegram, speech or Claude accounts.
 
 ## Secrets
 

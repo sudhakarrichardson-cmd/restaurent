@@ -2,7 +2,7 @@
 // check that the person really agreed, so a change is never confirmed by an
 // agent or a language model on its own.
 const clean = (text) => String(text ?? "").normalize("NFC").toLowerCase()
-  .replace(/[.,!?।\u200b-\u200d\ufe0f]/g, " ").replace(/\s+/g, " ").trim();
+  .replace(/[.,!?।]|\u200b|\u200c|\u200d|\ufe0f/g, " ").replace(/\s+/g, " ").trim();
 
 const YES = new Set(["yes", "y", "yeah", "yep", "ok", "okay", "confirm", "confirmed", "yes confirm",
   "ok confirm", "place order", "yes place order", "avunu", "avnu", "ha", "haa", "haan", "sare", "sari",

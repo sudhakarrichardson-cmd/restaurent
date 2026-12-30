@@ -11,6 +11,7 @@ import { createDb } from "../services/core-mcp/src/db.mjs";
 import { seedDemo } from "../services/core-mcp/src/seed.mjs";
 import { actorFromToken, dispatchTool, otpRequest, otpVerify } from "../services/core-mcp/src/tools.mjs";
 import { verifyToken } from "../services/core-mcp/src/auth.mjs";
+import { channelCall, channelSecret, signChannelCall } from "../services/core-mcp/src/chat.mjs";
 
 const admin = process.env.TEST_PG_SUPERUSER_URL;
 
@@ -65,6 +66,23 @@ test("migrate as a non-superuser owner, serve as restaurent_core", { skip: !admi
       dispatchTool(core, cashier, "order_accept", { orderId: o.orderId })));
     assert.deepEqual(accepted.map((o) => Number(o.invoice.number.slice(-6))).sort((a, b) => a - b),
       [1, 2, 3, 4, 5, 6, 7, 8]);
+    // Chat with the same login: message in, agreed order, update out.
+    const channel = async (action, input) => {
+      const rawBody = JSON.stringify(input), at = Math.floor(Date.now() / 1000);
+      return channelCall(core, { action, rawBody, headers: { "x-chat-timestamp": String(at),
+        "x-chat-signature": signChannelCall(channelSecret(), at, action, rawBody) } });
+    };
+    const says = async (text) => actorFromToken(verifyToken((await channel("inbound", { channel: "whatsapp", endpoint: "e",
+      externalId: "p", messageId: randomUUID(), phone: "+919000000301", text })).token));
+    const { confirmationId } = await dispatchTool(core, await says("order"), "order_place",
+      { orderType: "takeaway", lines: [{ itemId: items[0].id, qty: 1 }] });
+    const { result } = await dispatchTool(core, await says("yes"), "confirm_action", { confirmationId, accept: true });
+    await dispatchTool(core, cashier, "order_accept", { orderId: result.orderId });
+    const { messages } = await channel("outbox", { channels: ["whatsapp"] });
+    assert.deepEqual(messages.map((m) => m.template), ["order_accepted"]);
+    assert.equal((await channel("sent", { id: messages[0].id, providerId: "x" })).state, "sent");
+    const chef = await session(seed.phones.chef);
+    assert.ok((await dispatchTool(core, chef, "kitchen_menu")).items.length > 5);
     // Without claims the login sees nothing.
     assert.equal((await core.query("SELECT count(*)::int AS n FROM restaurent.orders"))[0].n, 0);
   } finally {

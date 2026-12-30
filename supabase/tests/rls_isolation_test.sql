@@ -972,6 +972,59 @@ SELECT pg_temp.assert_eq(
   'anon cannot look up a login email');
 ROLLBACK;
 
+-- 0010: chats. The gateway role reaches chat tables only; staff see their own
+-- restaurant's customer chats, never the owner's own chat.
+INSERT INTO restaurent.conversation
+  (id, tenant_id, channel, endpoint, external_id, role, customer_id, membership_id) VALUES
+  ('aaaaaaaa-0000-0000-0000-000000000901','aaaaaaaa-0000-0000-0000-000000000001','whatsapp','e','c1','customer',
+   'aaaaaaaa-0000-0000-0000-000000000301',NULL),
+  ('aaaaaaaa-0000-0000-0000-000000000902','aaaaaaaa-0000-0000-0000-000000000001','whatsapp','e','o1','owner',
+   NULL,'aaaaaaaa-0000-0000-0000-000000000101'),
+  ('bbbbbbbb-0000-0000-0000-000000000901','bbbbbbbb-0000-0000-0000-000000000002','whatsapp','e','c1','customer',
+   'bbbbbbbb-0000-0000-0000-000000000301',NULL);
+INSERT INTO restaurent.chat_message (tenant_id, conversation_id, direction, author, body, provider_id)
+  SELECT tenant_id, id, 'in', 'person', 'hello', 'p1' FROM restaurent.conversation;
+INSERT INTO restaurent.agent_confirmation
+  (tenant_id, conversation_id, actor_id, actor_role, tool, payload, summary, proposed_message_id, expires_at)
+  SELECT tenant_id, conversation_id, 'aaaaaaaa-0000-0000-0000-000000000101', 'owner', 'x', '{}', '{}', id, now() + interval '1 hour'
+    FROM restaurent.chat_message WHERE conversation_id = 'aaaaaaaa-0000-0000-0000-000000000902';
+BEGIN;
+SET LOCAL ROLE restaurent_core;
+SELECT pg_temp.set_claims('aaaaaaaa-0000-0000-0000-000000000001',
+  'aaaaaaaa-0000-0000-0000-000000000011','aaaaaaaa-0000-0000-0000-000000000103',NULL,NULL,'cashier');
+SELECT pg_temp.assert_eq((SELECT count(*) FROM restaurent.conversation),1,'cashier sees customer chats only');
+SELECT pg_temp.assert_eq((SELECT count(*) FROM restaurent.chat_message),1,'cashier reads customer messages only');
+SELECT pg_temp.assert_eq((SELECT count(*) FROM restaurent.agent_confirmation),0,'cashier sees no confirmation of the owner');
+SELECT pg_temp.set_claims('aaaaaaaa-0000-0000-0000-000000000001',
+  'aaaaaaaa-0000-0000-0000-000000000011','aaaaaaaa-0000-0000-0000-000000000104',NULL,NULL,'chef');
+SELECT pg_temp.assert_eq((SELECT count(*) FROM restaurent.conversation),0,'chef sees no chats');
+SELECT pg_temp.assert_eq((SELECT count(*) FROM restaurent_app.chef_menu()
+  WHERE id = 'aaaaaaaa-0000-0000-0000-000000000401'),1,'chef sees dish names of the own restaurant');
+SELECT pg_temp.set_claims('aaaaaaaa-0000-0000-0000-000000000001',NULL,
+  'aaaaaaaa-0000-0000-0000-000000000302',NULL,'aaaaaaaa-0000-0000-0000-000000000302','customer');
+SELECT pg_temp.assert_eq((SELECT count(*) FROM restaurent.chat_message),0,'customer cannot read another chat');
+SELECT pg_temp.set_claims('aaaaaaaa-0000-0000-0000-000000000001',NULL,NULL,NULL,NULL,'channel');
+SELECT pg_temp.assert_eq((SELECT count(*) FROM restaurent.conversation),2,'gateway: one restaurant at a time');
+SELECT pg_temp.assert_eq((SELECT count(*) FROM restaurent.orders)
+  + (SELECT count(*) FROM restaurent.menu_item) + (SELECT count(*) FROM restaurent.customer)
+  + (SELECT count(*) FROM restaurent.item_cost) + (SELECT count(*) FROM restaurent.agent_confirmation),0,
+  'gateway: no orders, menu, customers, costs or confirmations');
+SELECT pg_temp.assert_eq(has_table_privilege('restaurent_core','restaurent.chat_binding','SELECT')::int,0,
+  'restaurent_core cannot read which chats belong to which restaurant');
+SELECT pg_temp.set_claims('aaaaaaaa-0000-0000-0000-000000000001',NULL,
+  'aaaaaaaa-0000-0000-0000-000000000101',NULL,NULL,'owner');
+DO $$ BEGIN
+  BEGIN PERFORM * FROM restaurent_app.chat_outbox_claim(ARRAY['whatsapp'], 5); RAISE EXCEPTION 'owner could take queued messages';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN PERFORM * FROM restaurent_app.chef_menu(); RAISE EXCEPTION 'owner could use the chef view';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  BEGIN INSERT INTO restaurent.chat_message (tenant_id, conversation_id, direction, author, body, provider_id)
+    VALUES ('aaaaaaaa-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-000000000901','in','person','yes','p2');
+    RAISE EXCEPTION 'staff could write as the customer';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+ROLLBACK;
+
 -- Cleanup seed (cascade).
 DELETE FROM restaurent.tenant WHERE id IN
   ('aaaaaaaa-0000-0000-0000-000000000001','bbbbbbbb-0000-0000-0000-000000000002');

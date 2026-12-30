@@ -3,7 +3,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createDb } from "../services/core-mcp/src/db.mjs";
-import { seedDemo, DEMO_PHONES } from "../services/core-mcp/src/seed.mjs";
+import { seedDemo } from "../services/core-mcp/src/seed.mjs";
 import { createCoreServer } from "../services/core-mcp/src/server.mjs";
 import { readSettings, startGateway } from "../services/gateway/src/index.mjs";
 
@@ -75,12 +75,11 @@ test("Telugu voice order -> bill -> yes -> cashier accepts -> kitchen ticket wit
   out = await say("chef", "orders");
   assert.match(all(out), new RegExp(`#${number}.*2× Chicken Biryani \\[spicy\\]`));
   assert.doesNotMatch(all(out), /₹|\d{3,}\.\d\d|498|547/);
-  out = await say("chef", `start ${number}`);
+  await say("chef", `start ${number}`);
   await say("chef", "yes");
   out = await say("customer", "naa order ekkada undi?");
   assert.match(all(out), new RegExp(`#${number}: వంట జరుగుతోంది`));
-  out = await say("customer", "order cancel cheyyandi");
-  assert.match(all(out), /వంట ఇప్పటికే మొదలైంది/);
+  assert.match(all(await say("customer", "order cancel cheyyandi")), /వంట ఇప్పటికే మొదలైంది/);
   assert.match(all(await news("cashier")), /cancel #/); // staff were told
   await db.withAdmin((q) => q("UPDATE restaurent.conversation SET mode = 'agent'"));
 });
@@ -161,7 +160,7 @@ test("booking a later time offers the real slots and shows the chosen one", asyn
   let out = await say("new_customer", "రేపు మధ్యాహ్నం ఒంటి గంటకు రెండు వెజ్ బిర్యానీ, నేనే వచ్చి తీసుకుంటాను parcel");
   assert.match(all(out), /🕒/);
   assert.match(all(out), /1:00/);
-  out = await say("new_customer", "వద్దు");
+  await say("new_customer", "వద్దు");
   out = await say("new_customer", "repu 5 pm ki");
   assert.ok(out.at(-1).buttons.some((b) => b.id.startsWith("slot:")), JSON.stringify(out));
 });
