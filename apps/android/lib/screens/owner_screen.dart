@@ -5,12 +5,6 @@ import '../state/app_session.dart';
 import '../theme/ruchi_theme.dart';
 import '../widgets/common.dart';
 
-String _today() {
-  final now = DateTime.now();
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${now.year}-${two(now.month)}-${two(now.day)}';
-}
-
 /// Owner dashboard: today's sales (daily_sales, owner-only tool).
 class OwnerDashboardScreen extends StatefulWidget {
   const OwnerDashboardScreen({super.key, required this.session});
@@ -37,7 +31,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
   Widget build(BuildContext context) {
     return LiveView<DailySales>(
       tick: widget.session.tick,
-      load: () => widget.session.api.dailySales(_today()),
+      load: () => widget.session.api.dailySales(),
       builder: (context, s) => ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(12),
