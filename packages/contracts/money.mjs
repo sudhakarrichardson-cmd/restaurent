@@ -325,7 +325,7 @@ export function quoteCart(input) {
   if (input.minimum_order_paise !== undefined && input.minimum_order_paise !== null) {
     assertNonNegativePaise(input.minimum_order_paise, 'minimum_order_paise');
     if (merchandiseGross < input.minimum_order_paise) {
-      fail('MIN_ORDER_NOT_MET', `merchandise ${merchandiseGross} below minimum ${input.minimum_order_paise} paise`);
+      fail('MIN_ORDER_NOT_MET', `the smallest order is Rs.${input.minimum_order_paise / 100}; your items come to Rs.${merchandiseGross / 100}`);
     }
   }
 

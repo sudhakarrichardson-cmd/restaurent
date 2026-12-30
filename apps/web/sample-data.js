@@ -108,7 +108,7 @@ function quoteSnapshot(body, lines) {
   });
   const merchandise = quoteLines.reduce((s, l) => s + l.line_total_paise, 0);
   if (merchandise < MIN_ORDER_PAISE)
-    fail(`merchandise ${merchandise} below minimum ${MIN_ORDER_PAISE} paise`, "MIN_ORDER_NOT_MET");
+    fail(`the smallest order is Rs.${MIN_ORDER_PAISE / 100}; your items come to Rs.${merchandise / 100}`, "MIN_ORDER_NOT_MET");
   let delivery = null;
   if (body.orderType === "delivery") {
     const free = merchandise >= FREE_ABOVE_PAISE;

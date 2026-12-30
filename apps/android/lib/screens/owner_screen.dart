@@ -82,7 +82,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                 ListTile(
                   dense: true,
                   title: Text(prettyState(row.state)),
-                  subtitle: Text('${row.orders} orders'),
+                  subtitle: Text('${row.orders} ${row.orders == 1 ? 'order' : 'orders'}'),
                   trailing: Text(formatPaise(row.grossPaise)),
                 ),
             ],

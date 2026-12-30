@@ -45,13 +45,17 @@ String errorText(Object error) => switch (error) {
     };
 
 void showError(BuildContext context, Object error) {
-  final msg = errorText(error);
+  // Replace the message on screen: a queue would show old ones much later.
   ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 5)));
+    ..clearSnackBars()
+    ..showSnackBar(SnackBar(
+        content: Text(errorText(error)), duration: const Duration(seconds: 5)));
 }
 
 void showInfo(BuildContext context, String msg) {
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  ScaffoldMessenger.of(context)
+    ..clearSnackBars()
+    ..showSnackBar(SnackBar(content: Text(msg)));
 }
 
 /// Loads data, keeps it on screen while reloading, and reloads on every
@@ -275,8 +279,14 @@ Future<void> printOrPreview(
       builder: (c) => AlertDialog(
         title: Text('$title (preview, no printer chosen)'),
         content: SingleChildScrollView(
-          child: Text(previewText,
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+          // As wide as the paper: shrink the ticket, never wrap its lines.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.topLeft,
+            child: Text(previewText,
+                softWrap: false,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+          ),
         ),
         actions: [
           TextButton(
