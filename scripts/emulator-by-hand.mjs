@@ -54,6 +54,14 @@ async function tap(what, options) {
   adb("shell", "input", "tap", String(n.x), String(n.y));
   await sleep(1200);
 }
+// The labels of text fields are not in what uiautomator prints, so count them.
+async function fieldCount(n) {
+  const stop = Date.now() + 25000;
+  while (screen().filter((x) => x.field).length < n) {
+    if (Date.now() > stop) throw new Error(`fewer than ${n} text fields`);
+    await sleep(500);
+  }
+}
 async function type(index, text) {
   const fields = screen().filter((n) => n.field);
   if (!fields[index]) throw new Error(`no text field ${index}`);
@@ -129,7 +137,7 @@ await part("app-login-by-hand", async () => {
   await type(0, SLUG);
   await type(1, "+919000000015");
   await tap("Send OTP");
-  await see("Email for the login code");
+  await fieldCount(3); // slug, phone, and now the email for the code
   await type(2, MAIL);
   await tap("Send OTP");
   await see("Verify & login");
