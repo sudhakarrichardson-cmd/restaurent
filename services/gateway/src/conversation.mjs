@@ -141,5 +141,7 @@ export function createGateway({ core, coreUrl, transports, speech = null, voiceR
       }
     }
   }
-  return { receive, drain };
+  /** Resolves when every message received so far has been answered. */
+  const idle = () => Promise.all(queues.values());
+  return { receive, drain, idle };
 }

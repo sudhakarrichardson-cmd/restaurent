@@ -32,6 +32,7 @@ async function say(person, input) {
   const res = await fetch(`${base}/test/send?person=${person}`, { method: "POST", body: JSON.stringify(body),
     headers: { origin: base } });
   assert.equal(res.status, 200);
+  await chat.gateway.idle(); // an answer can be several messages
   return news(person, `no answer to ${JSON.stringify(input)}`);
 }
 async function news(person, complaint = `nothing new for ${person}`) {
