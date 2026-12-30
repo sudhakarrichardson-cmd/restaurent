@@ -10,7 +10,7 @@ import { quoteCart } from "../../../packages/contracts/money.mjs";
 import { canTransition } from "../../../packages/contracts/state-machines.mjs";
 import {
   ApiError, OTP_MAX_ATTEMPTS, OTP_REQUEST_LIMIT, OTP_REQUEST_WINDOW_MINUTES,
-  OTP_TTL_MINUTES, codeHmac, codePrefix,
+  OTP_TTL_MINUTES, allowDevAuth, codeHmac, codePrefix,
   deviceCredentialHmac, formatCode, generateCode, generateDeviceCredential,
   generateOtp, normalizeCode, normalizePhone, otpHmac, signToken, verifyToken,
 } from "./auth.mjs";
@@ -354,7 +354,8 @@ export async function otpRequest(db, input = {}) {
       await q("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`otp-email:${email}`]);
       const [{ n }] = await q("SELECT restaurent_app.recent_codes_to_email($1, $2) AS n",
         [email, OTP_REQUEST_WINDOW_MINUTES]);
-      if (n >= OTP_REQUEST_LIMIT) return { rateLimited: true };
+      // On a test computer one mailbox stands for the whole demo staff.
+      if (n >= (allowDevAuth() ? 60 : OTP_REQUEST_LIMIT)) return { rateLimited: true };
       // An existing account gets codes only at its saved email. The caller
       // is not told, so this cannot be used to look up who has an account.
       // Activation needs the secret invite code as well, and that code can

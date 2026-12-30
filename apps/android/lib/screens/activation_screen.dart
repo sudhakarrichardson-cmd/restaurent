@@ -202,8 +202,14 @@ class _ActivationScreenState extends State<ActivationScreen> {
           IconButton(
             icon: const Icon(Icons.settings),
             tooltip: 'Server settings',
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                builder: (_) => SettingsScreen(session: widget.session))),
+            onPressed: () async {
+              await Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => SettingsScreen(session: widget.session)));
+              // Show the restaurant and server that were just saved.
+              if (mounted) {
+                setState(() => _slug.text = widget.session.settings.tenantSlug);
+              }
+            },
           ),
         ],
       ),

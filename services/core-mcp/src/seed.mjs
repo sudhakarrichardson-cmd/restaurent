@@ -55,10 +55,14 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
     throw new ApiError("FORBIDDEN_SCOPE",
       "demo seed requires explicit ALLOW_DEV_AUTH=1 (local demo only)", 403);
   }
-  // Testing real login emails: one mailbox for every demo staff phone.
-  const setLoginEmail = (q, tenantId) => process.env.DEMO_LOGIN_EMAIL
-    && q("UPDATE restaurent.membership SET email = $2 WHERE tenant_id = $1",
-      [tenantId, normalizeEmail(process.env.DEMO_LOGIN_EMAIL)]);
+  // Testing real login emails: one mailbox for every demo person.
+  const setLoginEmail = async (q, tenantId) => {
+    if (!process.env.DEMO_LOGIN_EMAIL) return;
+    const email = normalizeEmail(process.env.DEMO_LOGIN_EMAIL);
+    await q("UPDATE restaurent.membership SET email = $2 WHERE tenant_id = $1", [tenantId, email]);
+    await q("UPDATE restaurent.customer SET email = $2 WHERE tenant_id = $1 AND phone_e164 = $3",
+      [tenantId, email, DEMO_PHONES.customer]);
+  };
   return db.withAdmin(async (q) => {
     const existing = await q("SELECT id FROM restaurent.tenant WHERE slug = $1", [DEMO_SLUG]);
     if (existing.length && !force) {
@@ -174,8 +178,6 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
       [delivery2Id, tenantId, branchId, randomUUID(), DEMO_PHONES.delivery2],
     );
     memberships.delivery2 = delivery2Id;
-    await setLoginEmail(q, tenantId);
-
     const sessionIds = {};
     for (const [i, [name, starts, ends]] of SESSIONS.entries()) {
       const id = randomUUID();
@@ -286,6 +288,8 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
       (code) => [tenantId, branchId, codePrefix(code), codeHmac(code),
         DEMO_PHONES.inviteCashier, memberships.owner],
     );
+
+    await setLoginEmail(q, tenantId);
 
     return {
       alreadySeeded: false,

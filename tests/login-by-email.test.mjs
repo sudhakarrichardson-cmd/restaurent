@@ -129,8 +129,12 @@ test("the owner can change a login email; bad addresses are refused", async () =
 });
 
 test("one mailbox cannot be flooded by changing the phone number", async () => {
+  // The higher limit of a test computer must not apply on a server.
+  delete process.env.ALLOW_DEV_AUTH;
+  process.env.CORE_TOKEN_SECRET ??= "test"; process.env.ACTIVATION_CODE_PEPPER ??= "test";
   for (let i = 0; i < 5; i++) await ask(`+91900000010${i}`, "victim@example.com");
   await assert.rejects(ask("+919000000109", "victim@example.com"), code("OTP_RATE_LIMITED"));
+  process.env.ALLOW_DEV_AUTH = "1";
 });
 
 test("a failed send is reported, not hidden", async () => {
