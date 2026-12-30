@@ -171,5 +171,5 @@ creating a real restaurant.
 | Port already in use | Another program uses 8080, 8787 or 54321 to 54324; close it |
 | The phone cannot open `/health` | Same Wi-Fi? Firewall allowed for private networks? Address changed? |
 | `LOGIN_CODE_SENDER=email also needs ...` | That line in `.env` is empty |
-| "could not send the login code" | Check the ZeptoMail password and that the sender's domain is verified |
+| "the code could not be emailed" | Check the ZeptoMail password and that the sender's domain is verified |
 | `restaurent ... already exists` | Send the message here, do not delete anything |
