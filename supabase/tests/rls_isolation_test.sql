@@ -717,6 +717,113 @@ SELECT pg_temp.assert_eq((SELECT count(*) FROM public.membership),1,
 ROLLBACK;
 
 -- ============================================================================
+-- PA CONNECTOR role 'pa' (migration 0004): selling-price menu + own
+-- channel='pa' orders in tenant+branch only; item_cost/customer invisible.
+-- ============================================================================
+UPDATE public.tenant_config
+   SET public_config = '{"name":"A","modules":{"pa_connector":{"enabled":true,"capabilities":{"cancel":true}}}}'::jsonb,
+       owner_config = '{"gstin":"TEST-A","pa_connector":{"app_id":"rls-pa-app","secret_env":"PA_RLS_SECRET"}}'::jsonb
+ WHERE tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001';
+INSERT INTO public.orders (id, tenant_id, branch_id, order_type, state, channel)
+VALUES ('aaaaaaaa-0000-0000-0000-000000000701','aaaaaaaa-0000-0000-0000-000000000001',
+        'aaaaaaaa-0000-0000-0000-000000000011','takeaway','placed','pa'),
+       ('aaaaaaaa-0000-0000-0000-000000000702','aaaaaaaa-0000-0000-0000-000000000001',
+        'aaaaaaaa-0000-0000-0000-000000000011','takeaway','placed','web');
+
+BEGIN;
+SET LOCAL ROLE core_app;
+SELECT pg_temp.set_claims('aaaaaaaa-0000-0000-0000-000000000001',
+  'aaaaaaaa-0000-0000-0000-000000000011',
+  'aaaaaaaa-0000-0000-0000-000000000109',NULL,NULL,'pa');
+SELECT pg_temp.assert_eq((SELECT count(*) FROM public.menu_item),1,
+  'pa: own-tenant menu visible (selling price)');
+SELECT pg_temp.assert_eq((SELECT count(*) FROM public.item_cost),0,
+  'pa: item_cost invisible (Rule 7)');
+SELECT pg_temp.assert_eq((SELECT count(*) FROM public.customer),0,
+  'pa: customer table invisible (no history probing)');
+SELECT pg_temp.assert_eq((SELECT count(*) FROM public.orders),1,
+  'pa: only channel=pa orders visible, web order hidden');
+SELECT pg_temp.assert_eq((SELECT count(*) FROM public.config_public_view),1,
+  'pa: public config visible');
+SELECT pg_temp.assert_eq((SELECT count(*) FROM public.config_owner_view),0,
+  'pa: owner config invisible');
+SELECT pg_temp.assert_eq(
+  (SELECT count(*) FROM app.pa_resolve_app('rls-pa-app')),1,
+  'pa_resolve_app: exact app_id resolves');
+SELECT pg_temp.assert_eq(
+  (SELECT count(*) FROM app.pa_resolve_app('no-such-app')),0,
+  'pa_resolve_app: unknown app_id resolves to nothing');
+SELECT pg_temp.assert_eq(
+  (SELECT (app.pa_upsert_customer('+919000000777','PA Cust') IS NOT NULL)::int),1,
+  'pa_upsert_customer: returns id only');
+DO $$
+BEGIN
+  BEGIN
+    INSERT INTO public.orders (tenant_id, branch_id, order_type, state, channel)
+    VALUES ('aaaaaaaa-0000-0000-0000-000000000001',
+            'aaaaaaaa-0000-0000-0000-000000000011','takeaway','placed','web');
+    RAISE EXCEPTION 'FAIL: pa inserted a web-channel order';
+  EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'PASS: pa cannot insert non-pa channel orders';
+  END;
+  BEGIN
+    INSERT INTO public.orders (tenant_id, branch_id, order_type, state, channel)
+    VALUES ('bbbbbbbb-0000-0000-0000-000000000002',
+            'bbbbbbbb-0000-0000-0000-000000000011','takeaway','placed','pa');
+    RAISE EXCEPTION 'FAIL: pa inserted into other tenant';
+  EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'PASS: pa cannot insert into other tenant';
+  END;
+END $$;
+ROLLBACK;
+
+-- pa_upsert_customer refuses non-pa roles.
+BEGIN;
+SET LOCAL ROLE core_app;
+SELECT pg_temp.set_claims('aaaaaaaa-0000-0000-0000-000000000001',
+  'aaaaaaaa-0000-0000-0000-000000000011',
+  'aaaaaaaa-0000-0000-0000-000000000103',NULL,NULL,'cashier');
+DO $$
+BEGIN
+  BEGIN
+    PERFORM app.pa_upsert_customer('+919000000778','Nope');
+    RAISE EXCEPTION 'FAIL: cashier used pa_upsert_customer';
+  EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'PASS: pa_upsert_customer is pa-role only';
+  END;
+END $$;
+ROLLBACK;
+
+-- ============================================================================
+-- MANUAL ORDERS (migration 0005): staff_upsert_customer is front-staff only.
+-- ============================================================================
+BEGIN;
+SET LOCAL ROLE core_app;
+SELECT pg_temp.set_claims('aaaaaaaa-0000-0000-0000-000000000001',
+  'aaaaaaaa-0000-0000-0000-000000000011',
+  'aaaaaaaa-0000-0000-0000-000000000103',NULL,NULL,'cashier');
+SELECT pg_temp.assert_eq(
+  (SELECT (app.staff_upsert_customer('+919000000779','Manual Cust') IS NOT NULL)::int),1,
+  'staff_upsert_customer: cashier returns id only');
+ROLLBACK;
+
+BEGIN;
+SET LOCAL ROLE core_app;
+SELECT pg_temp.set_claims('aaaaaaaa-0000-0000-0000-000000000001',
+  'aaaaaaaa-0000-0000-0000-000000000011',
+  'aaaaaaaa-0000-0000-0000-000000000104',NULL,NULL,'chef');
+DO $$
+BEGIN
+  BEGIN
+    PERFORM app.staff_upsert_customer('+919000000780','Nope');
+    RAISE EXCEPTION 'FAIL: chef used staff_upsert_customer';
+  EXCEPTION WHEN insufficient_privilege THEN
+    RAISE NOTICE 'PASS: staff_upsert_customer refuses chef/delivery';
+  END;
+END $$;
+ROLLBACK;
+
+-- ============================================================================
 -- ANON: permission denied on tables and views (leaked publishable key test).
 -- ============================================================================
 BEGIN;
@@ -750,6 +857,78 @@ BEGIN
   END;
 END $$;
 ROLLBACK;
+
+-- ============================================================================
+-- REVIEWER FIXES 2 (migration 0006): PA app_id uniqueness, configured
+-- branch hard-fail (no silent fallback), manual-order provenance columns.
+-- ============================================================================
+DO $$
+BEGIN
+  BEGIN
+    UPDATE public.tenant_config
+       SET owner_config = '{"pa_connector":{"app_id":"rls-pa-app","secret_env":"PA_RLS_SECRET"}}'::jsonb
+     WHERE tenant_id = 'bbbbbbbb-0000-0000-0000-000000000002';
+    RAISE EXCEPTION 'FAIL: duplicate PA app_id across tenants accepted';
+  EXCEPTION WHEN unique_violation THEN
+    RAISE NOTICE 'PASS: PA app_id unique across tenants';
+  END;
+END $$;
+
+-- Configured-but-invalid branch_id resolves to NULL branch (Core then
+-- fails PA_INVALID_CONFIG after HMAC), never the first active branch.
+UPDATE public.tenant_config
+   SET owner_config = '{"pa_connector":{"app_id":"rls-pa-app","secret_env":"PA_RLS_SECRET","branch_id":"aaaaaaaa-0000-0000-0000-000000000099"}}'::jsonb
+ WHERE tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001';
+SELECT pg_temp.assert_eq(
+  (SELECT (branch_id IS NULL AND configured_branch_id IS NOT NULL)::int
+     FROM app.pa_resolve_app('rls-pa-app')),1,
+  'pa_resolve_app: invalid configured branch_id = NULL branch, no fallback');
+-- Valid configured branch resolves to exactly that branch.
+UPDATE public.tenant_config
+   SET owner_config = '{"pa_connector":{"app_id":"rls-pa-app","secret_env":"PA_RLS_SECRET","branch_id":"aaaaaaaa-0000-0000-0000-000000000011"}}'::jsonb
+ WHERE tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001';
+SELECT pg_temp.assert_eq(
+  (SELECT (branch_id = 'aaaaaaaa-0000-0000-0000-000000000011')::int
+     FROM app.pa_resolve_app('rls-pa-app')),1,
+  'pa_resolve_app: valid configured branch_id resolves to that branch');
+-- Unset branch_id falls back to first active branch (only then).
+UPDATE public.tenant_config
+   SET owner_config = '{"pa_connector":{"app_id":"rls-pa-app","secret_env":"PA_RLS_SECRET"}}'::jsonb
+ WHERE tenant_id = 'aaaaaaaa-0000-0000-0000-000000000001';
+SELECT pg_temp.assert_eq(
+  (SELECT (branch_id IS NOT NULL AND configured_branch_id IS NULL)::int
+     FROM app.pa_resolve_app('rls-pa-app')),1,
+  'pa_resolve_app: unset branch_id falls back to first active branch');
+
+-- Anonymous manual walk-in takeaway row: customer_id NULL, source
+-- manual_walk_in, provenance columns present; PA role cannot see it.
+INSERT INTO public.orders
+  (id, tenant_id, branch_id, customer_id, order_type, state, channel,
+   source, entry_surface, created_by, creator_role, accepted_by)
+VALUES
+  ('aaaaaaaa-0000-0000-0000-000000000703','aaaaaaaa-0000-0000-0000-000000000001',
+   'aaaaaaaa-0000-0000-0000-000000000011',NULL,'takeaway','accepted',
+   'manual_walk_in','manual_walk_in','android_app',
+   'aaaaaaaa-0000-0000-0000-000000000103','cashier',
+   'aaaaaaaa-0000-0000-0000-000000000103');
+SELECT pg_temp.assert_eq(
+  (SELECT count(*) FROM public.orders
+    WHERE id = 'aaaaaaaa-0000-0000-0000-000000000703'
+      AND customer_id IS NULL AND source = 'manual_walk_in'
+      AND entry_surface = 'android_app' AND creator_role = 'cashier'
+      AND created_by = accepted_by),1,
+  'manual: anonymous walk-in row with provenance stored');
+BEGIN;
+SET LOCAL ROLE core_app;
+SELECT pg_temp.set_claims('aaaaaaaa-0000-0000-0000-000000000001',
+  'aaaaaaaa-0000-0000-0000-000000000011',
+  'aaaaaaaa-0000-0000-0000-000000000109',NULL,NULL,'pa');
+SELECT pg_temp.assert_eq(
+  (SELECT count(*) FROM public.orders
+    WHERE id = 'aaaaaaaa-0000-0000-0000-000000000703'),0,
+  'pa: manual order invisible');
+ROLLBACK;
+
 
 -- Cleanup seed (cascade).
 DELETE FROM public.tenant WHERE id IN

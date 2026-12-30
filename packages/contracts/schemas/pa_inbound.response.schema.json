@@ -1,0 +1,397 @@
+{
+  "$id": "https://plotfarms.com/contracts/v1/pa_inbound.response.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One shape per action. Rule 7: bought price/margin/cost/supplier/customer-history fields are ABSENT from this schema (not nulled) \u2014 a PA response cannot carry them. Selling rate/amount/total only. See docs/pa-connector.md.",
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "check_availability"
+        },
+        "availability": {
+          "enum": [
+            "available",
+            "partial",
+            "unavailable"
+          ],
+          "type": "string"
+        },
+        "currency": {
+          "const": "INR"
+        },
+        "delivery_paise": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "amount_paise": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "item_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "qty": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "rate_paise": {
+                "minimum": 0,
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "status": {
+                "enum": [
+                  "available",
+                  "partial",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              "variant_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "item_id",
+              "name",
+              "variant_id",
+              "qty",
+              "status",
+              "rate_paise",
+              "amount_paise"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "minimum_order_met": {
+          "type": "boolean"
+        },
+        "minimum_order_paise": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "order_type": {
+          "enum": [
+            "delivery",
+            "takeaway"
+          ],
+          "type": "string"
+        },
+        "slot": {
+          "additionalProperties": false,
+          "properties": {
+            "ends_at": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "slot_id": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "starts_at": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "available",
+                "full",
+                "closed"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "slot_id",
+            "starts_at",
+            "ends_at",
+            "status"
+          ],
+          "type": "object"
+        },
+        "subtotal_paise": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tax_paise": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total_paise": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "action",
+        "availability",
+        "order_type",
+        "items",
+        "subtotal_paise",
+        "delivery_paise",
+        "tax_paise",
+        "total_paise",
+        "currency",
+        "minimum_order_paise",
+        "minimum_order_met"
+      ],
+      "title": "check_availability",
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "place_order"
+        },
+        "app_order_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "currency": {
+          "const": "INR"
+        },
+        "idempotent_replay": {
+          "type": "boolean"
+        },
+        "order_number": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "order_type": {
+          "enum": [
+            "delivery",
+            "takeaway"
+          ],
+          "type": "string"
+        },
+        "pa_request_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "scheduled_for": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "$ref": "common.schema.json#/$defs/order_state"
+        },
+        "status_text": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "total_paise": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "action",
+        "app_order_id",
+        "order_number",
+        "pa_request_id",
+        "status",
+        "status_text",
+        "order_type",
+        "total_paise",
+        "currency",
+        "scheduled_for",
+        "idempotent_replay"
+      ],
+      "title": "place_order",
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "order_status"
+        },
+        "app_order_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "currency": {
+          "const": "INR"
+        },
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "amount_paise": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "qty": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "rate_paise": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "variant_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "variant_name",
+              "qty",
+              "rate_paise",
+              "amount_paise"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "order_number": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "order_type": {
+          "enum": [
+            "delivery",
+            "takeaway"
+          ],
+          "type": "string"
+        },
+        "payment_state": {
+          "$ref": "common.schema.json#/$defs/payment_state"
+        },
+        "scheduled_for": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "$ref": "common.schema.json#/$defs/order_state"
+        },
+        "status_text": {
+          "description": "Plain words for the customer, e.g. 'Your food is being prepared.'",
+          "minLength": 1,
+          "type": "string"
+        },
+        "total_paise": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "action",
+        "app_order_id",
+        "order_number",
+        "status",
+        "status_text",
+        "order_type",
+        "payment_state",
+        "total_paise",
+        "currency",
+        "scheduled_for",
+        "items"
+      ],
+      "title": "order_status",
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "const": "cancel"
+        },
+        "app_order_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "currency": {
+          "const": "INR"
+        },
+        "idempotent_replay": {
+          "type": "boolean"
+        },
+        "order_number": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "status": {
+          "const": "cancelled"
+        },
+        "status_text": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "total_paise": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "action",
+        "app_order_id",
+        "status",
+        "status_text"
+      ],
+      "title": "cancel",
+      "type": "object"
+    }
+  ],
+  "title": "PA Connector inbound \u2014 response data (envelope.data)"
+}

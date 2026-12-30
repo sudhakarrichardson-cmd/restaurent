@@ -1,0 +1,633 @@
+// Models mapped to the ACTUAL core-mcp backend shapes
+// (services/core-mcp/src/tools.mjs + auth endpoints in server.mjs).
+// Tool/auth responses are camelCase. The only snake_case left is inside
+// stored JSON blobs the backend passes through verbatim: the public
+// tenant config (public.*) and the order quote snapshot (quote.*,
+// packages/contracts/money.mjs). Parsing is tolerant: unknown/missing
+// optional fields never crash a screen; money is integer paise
+// end-to-end (Rs.1 = 100), formatted only for display.
+typedef Json = Map<String, dynamic>;
+
+String _s(Object? v, [String fallback = '']) =>
+    v is String ? v : (v is num ? v.toString() : fallback);
+String? _sn(Object? v) => v is String && v.isNotEmpty ? v : null;
+int _i(Object? v, [int fallback = 0]) =>
+    v is int ? v : (v is num ? v.round() : fallback);
+bool _b(Object? v, [bool fallback = false]) => v is bool ? v : fallback;
+List<Json> _list(Object? v) => v is List
+    ? v.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList()
+    : const [];
+Json _map(Object? v) =>
+    v is Map ? v.cast<String, dynamic>() : const <String, dynamic>{};
+
+/// Indian digit grouping: 1234567 paise -> "Rs.12,345.67"
+String formatPaise(int paise) {
+  final neg = paise < 0;
+  final abs = paise.abs();
+  final rupees = (abs ~/ 100).toString();
+  final rem = (abs % 100).toString().padLeft(2, '0');
+  String grouped;
+  if (rupees.length <= 3) {
+    grouped = rupees;
+  } else {
+    final tail = rupees.substring(rupees.length - 3);
+    var head = rupees.substring(0, rupees.length - 3);
+    final parts = <String>[];
+    while (head.length > 2) {
+      parts.insert(0, head.substring(head.length - 2));
+      head = head.substring(0, head.length - 2);
+    }
+    if (head.isNotEmpty) parts.insert(0, head);
+    grouped = '${parts.join(',')},$tail';
+  }
+  return '${neg ? '-' : ''}Rs.$grouped.$rem';
+}
+
+/// "out_for_delivery" -> "Out for delivery"
+String prettyState(String state) {
+  final words = state.replaceAll('_', ' ');
+  return words.isEmpty ? words : words[0].toUpperCase() + words.substring(1);
+}
+
+enum StaffRole { owner, manager, cashier, chef, delivery, unknown }
+
+StaffRole roleFromString(String? v) => switch (v) {
+      'owner' => StaffRole.owner,
+      'manager' => StaffRole.manager,
+      'cashier' => StaffRole.cashier,
+      'chef' => StaffRole.chef,
+      'delivery' => StaffRole.delivery,
+      _ => StaffRole.unknown,
+    };
+
+/// POST /api/auth/otp/request {phone, tenantSlug}
+/// -> {sent, phone, tenantSlug, expiresInMinutes, devOtp?}
+/// devOtp is present only in non-production backend mode.
+class OtpRequestResult {
+  const OtpRequestResult({
+    required this.sent,
+    required this.phone,
+    required this.tenantSlug,
+    required this.expiresInMinutes,
+    this.devOtp,
+  });
+  final bool sent;
+  final String phone;
+  final String tenantSlug;
+  final int expiresInMinutes;
+  final String? devOtp;
+
+  factory OtpRequestResult.fromJson(Json j) => OtpRequestResult(
+        sent: _b(j['sent']),
+        phone: _s(j['phone']),
+        tenantSlug: _s(j['tenantSlug']),
+        expiresInMinutes: _i(j['expiresInMinutes']),
+        devOtp: _sn(j['devOtp']),
+      );
+}
+
+/// POST /api/auth/otp/verify {phone, tenantSlug, code}
+/// -> {token, expiresAt, role, tenantSlug, branchId, actorId, customerId}
+/// Staff roles only in this app; a customer role is rejected by the
+/// api client (customers use web/WhatsApp, never this app).
+class AuthSession {
+  const AuthSession({
+    required this.token,
+    required this.role,
+    this.expiresAt,
+    this.tenantSlug,
+    this.branchId,
+    this.actorId,
+    this.customerId,
+  });
+  final String token;
+  final StaffRole role;
+  final String? expiresAt;
+  final String? tenantSlug;
+  final String? branchId;
+  final String? actorId;
+  final String? customerId;
+
+  factory AuthSession.fromJson(Json j) => AuthSession(
+        token: _s(j['token']),
+        role: roleFromString(_sn(j['role'])),
+        expiresAt: _sn(j['expiresAt']),
+        tenantSlug: _sn(j['tenantSlug']),
+        branchId: _sn(j['branchId']),
+        actorId: _sn(j['actorId']),
+        customerId: _sn(j['customerId']),
+      );
+}
+
+/// POST /api/auth/activation/redeem
+/// {code, phone, otp, deviceInstallationId} has two backend outcomes:
+/// - owner_activation / staff_invite code: the OTP is consumed and a
+///   membership is minted ->
+///   {token, expiresAt, role, branchId, actorId, deviceCredential,
+///    deviceInstallationId}
+/// - reusable restaurant / demo code: configures the app to the tenant,
+///   mints NO membership and does NOT consume the OTP ->
+///   {codeType, tenantId, branchId}
+///   The caller then logs in with otp/verify using the same OTP.
+class ActivationResult {
+  const ActivationResult({
+    this.codeType,
+    this.tenantId,
+    this.branchId,
+    this.token,
+    this.expiresAt,
+    this.role = StaffRole.unknown,
+    this.actorId,
+    this.deviceCredential,
+    this.deviceInstallationId,
+  });
+  final String? codeType; // 'restaurant' | 'demo' on the no-token path
+  final String? tenantId;
+  final String? branchId;
+  final String? token;
+  final String? expiresAt;
+  final StaffRole role;
+  final String? actorId;
+  final String? deviceCredential;
+  final String? deviceInstallationId;
+
+  bool get hasToken => token != null && token!.isNotEmpty;
+  bool get isDemo => codeType == 'demo';
+
+  factory ActivationResult.fromJson(Json j) => ActivationResult(
+        codeType: _sn(j['codeType']),
+        tenantId: _sn(j['tenantId']),
+        branchId: _sn(j['branchId']),
+        token: _sn(j['token']),
+        expiresAt: _sn(j['expiresAt']),
+        role: roleFromString(_sn(j['role'])),
+        actorId: _sn(j['actorId']),
+        deviceCredential: _sn(j['deviceCredential']),
+        deviceInstallationId: _sn(j['deviceInstallationId']),
+      );
+
+  /// Session for the token path; null on the restaurant/demo path.
+  AuthSession? toAuthSession({String? tenantSlug}) => hasToken
+      ? AuthSession(
+          token: token!,
+          role: role,
+          expiresAt: expiresAt,
+          tenantSlug: tenantSlug,
+          branchId: branchId,
+          actorId: actorId,
+        )
+      : null;
+}
+
+/// get_tenant_config -> {tenantId, tenantSlug, branchId,
+/// branches:[{id,name,status}], configVersion, public:{...stored config
+/// blob, snake_case inside...}, staff?, owner?, role}
+class BranchOption {
+  const BranchOption({required this.id, required this.name, required this.status});
+  final String id;
+  final String name;
+  final String status;
+  bool get isActive => status == 'active';
+}
+
+class TenantConfig {
+  const TenantConfig({
+    required this.tenantId,
+    required this.tenantSlug,
+    required this.branchId,
+    required this.branchNames,
+    required this.branches,
+    required this.configVersion,
+    required this.publicConfig,
+    required this.role,
+  });
+  final String tenantId;
+  final String tenantSlug;
+  final String? branchId;
+  final List<String> branchNames;
+  final List<BranchOption> branches;
+  final int configVersion;
+  final Json publicConfig;
+  final String role;
+
+  /// Display name from the stored public config blob, if present.
+  String? get displayName =>
+      _sn(publicConfig['name']) ?? _sn(publicConfig['display_name']);
+
+  /// Tenant seed colour, only if the stored public config carries one
+  /// (public.branding.primary_color). Absent in the demo seed; the app
+  /// then keeps the default Ruchi terracotta.
+  String? get primaryColorHex =>
+      _sn(_map(publicConfig['branding'])['primary_color']) ??
+      _sn(publicConfig['primary_color']);
+
+  factory TenantConfig.fromJson(Json j) => TenantConfig(
+        tenantId: _s(j['tenantId']),
+        tenantSlug: _s(j['tenantSlug']),
+        branchId: _sn(j['branchId']),
+        branchNames: _list(j['branches'])
+            .map((b) => _s(b['name']))
+            .where((n) => n.isNotEmpty)
+            .toList(),
+        branches: _list(j['branches'])
+            .map((b) => BranchOption(
+                  id: _s(b['id']),
+                  name: _s(b['name']),
+                  status: _s(b['status'], 'active'),
+                ))
+            .where((b) => b.id.isNotEmpty)
+            .toList(),
+        configVersion: _i(j['configVersion']),
+        publicConfig: _map(j['public']),
+        role: _s(j['role']),
+      );
+}
+
+/// One order line as returned inside order_queue rows (itemSummary):
+/// {id, itemId, name, variantName, addons:[{id,name,pricePaise}], qty,
+///  unitPricePaise, lineTotalPaise, gstRateBp, note}
+class QueueItem {
+  const QueueItem({
+    required this.name,
+    required this.qty,
+    required this.unitPricePaise,
+    required this.lineTotalPaise,
+    required this.gstRateBp,
+    this.variantName,
+    this.addonNames = const [],
+    this.note,
+  });
+  final String name;
+  final int qty;
+  final int unitPricePaise;
+  final int lineTotalPaise;
+  final int gstRateBp;
+  final String? variantName;
+  final List<String> addonNames;
+  final String? note;
+
+  factory QueueItem.fromJson(Json j) => QueueItem(
+        name: _s(j['name']),
+        qty: _i(j['qty'], 1),
+        unitPricePaise: _i(j['unitPricePaise']),
+        lineTotalPaise: _i(j['lineTotalPaise']),
+        gstRateBp: _i(j['gstRateBp']),
+        variantName: _sn(j['variantName']),
+        addonNames: _list(j['addons'])
+            .map((a) => _s(a['name']))
+            .where((n) => n.isNotEmpty)
+            .toList(),
+        note: _sn(j['note']),
+      );
+}
+
+/// order_queue row (orderSummary + items). [quote] is the stored
+/// quote_snapshot blob (snake_case money.mjs keys) used for the bill GST
+/// breakup; it is never recomputed on device.
+class QueueOrder {
+  const QueueOrder({
+    required this.orderId,
+    required this.orderNumber,
+    required this.state,
+    required this.paymentState,
+    required this.orderType,
+    required this.channel,
+    required this.totalPaise,
+    required this.collectAmountPaise,
+    required this.items,
+    this.customerName,
+    this.customerPhone,
+    this.deliveryAddress,
+    this.paymentMethod,
+    this.scheduledFor,
+    this.createdAt,
+    this.quote,
+  });
+  final String orderId;
+  final int orderNumber;
+  final String state, paymentState, orderType, channel;
+  final int totalPaise, collectAmountPaise;
+  final List<QueueItem> items;
+  final String? customerName, customerPhone, deliveryAddress;
+  final String? paymentMethod, scheduledFor, createdAt;
+  final Json? quote;
+
+  int get itemsCount => items.fold(0, (sum, i) => sum + i.qty);
+
+  factory QueueOrder.fromJson(Json j) => QueueOrder(
+        orderId: _s(j['orderId']),
+        orderNumber: _i(j['orderNumber']),
+        state: _s(j['state']),
+        paymentState: _s(j['paymentState']),
+        orderType: _s(j['orderType']),
+        channel: _s(j['channel']),
+        totalPaise: _i(j['totalPaise']),
+        collectAmountPaise: _i(j['collectAmountPaise']),
+        items: _list(j['items']).map(QueueItem.fromJson).toList(),
+        customerName: _sn(j['customerName']),
+        customerPhone: _sn(j['customerPhone']),
+        deliveryAddress: _sn(j['deliveryAddress']),
+        paymentMethod: _sn(j['paymentMethod']),
+        scheduledFor: _sn(j['scheduledFor']),
+        createdAt: _sn(j['createdAt']),
+        quote: j['quote'] is Map ? _map(j['quote']) : null,
+      );
+}
+
+/// kot_list row — PRICE-FREE BY BACKEND CONSTRUCTION. Addons arrive as
+/// [{name}] only (snapshot prices are stripped server-side); no price
+/// fields exist here and none may be added (chef must never see prices).
+class KotItem {
+  const KotItem({
+    required this.name,
+    required this.qty,
+    this.variantName,
+    this.addons = const [],
+    this.note,
+  });
+  final String name;
+  final int qty;
+  final String? variantName, note;
+  final List<String> addons;
+
+  factory KotItem.fromJson(Json j) => KotItem(
+        name: _s(j['name']),
+        qty: _i(j['qty'], 1),
+        variantName: _sn(j['variantName']),
+        addons: _list(j['addons'])
+            .map((a) => _s(a['name']))
+            .where((n) => n.isNotEmpty)
+            .toList(),
+        note: _sn(j['note']),
+      );
+}
+
+class KotOrder {
+  const KotOrder({
+    required this.orderId,
+    required this.orderNumber,
+    required this.state,
+    required this.orderType,
+    required this.items,
+    this.scheduledFor,
+    this.createdAt,
+  });
+  final String orderId;
+  final int orderNumber;
+  final String state, orderType;
+  final List<KotItem> items;
+  final String? scheduledFor, createdAt;
+
+  factory KotOrder.fromJson(Json j) => KotOrder(
+        orderId: _s(j['orderId']),
+        orderNumber: _i(j['orderNumber']),
+        state: _s(j['state']),
+        orderType: _s(j['orderType']),
+        items: _list(j['items']).map(KotItem.fromJson).toList(),
+        scheduledFor: _sn(j['scheduledFor']),
+        createdAt: _sn(j['createdAt']),
+      );
+}
+
+/// delivery_assigned_list row — address + phone to call + collect amount
+/// only, by backend view construction.
+class DeliveryOrder {
+  const DeliveryOrder({
+    required this.orderId,
+    required this.orderNumber,
+    required this.state,
+    required this.deliveryAddress,
+    required this.itemsCount,
+    required this.collectAmountPaise,
+    required this.paymentState,
+    this.phoneToCall,
+    this.scheduledFor,
+    this.createdAt,
+  });
+  final String orderId;
+  final int orderNumber;
+  final String state, deliveryAddress, paymentState;
+  final int itemsCount, collectAmountPaise;
+  final String? phoneToCall, scheduledFor, createdAt;
+
+  factory DeliveryOrder.fromJson(Json j) => DeliveryOrder(
+        orderId: _s(j['orderId']),
+        orderNumber: _i(j['orderNumber']),
+        state: _s(j['state']),
+        deliveryAddress: _s(j['deliveryAddress']),
+        itemsCount: _i(j['itemsCount']),
+        collectAmountPaise: _i(j['collectAmountPaise']),
+        paymentState: _s(j['paymentState']),
+        phoneToCall: _sn(j['phoneToCall']),
+        scheduledFor: _sn(j['scheduledFor']),
+        createdAt: _sn(j['createdAt']),
+      );
+}
+
+/// menu_browse variant/addon option: {id, name, pricePaise, isAvailable}
+class MenuOption {
+  const MenuOption({
+    required this.id,
+    required this.name,
+    required this.pricePaise,
+    required this.isAvailable,
+  });
+  final String id, name;
+  final int pricePaise;
+  final bool isAvailable;
+
+  factory MenuOption.fromJson(Json j) => MenuOption(
+        id: _s(j['id']),
+        name: _s(j['name']),
+        pricePaise: _i(j['pricePaise']),
+        isAvailable: _b(j['isAvailable'], true),
+      );
+}
+
+/// menu_browse returns a FLAT items[] list (plus sessions[]); category is
+/// a plain string on each item, sessions are session-name strings.
+class MenuItem {
+  const MenuItem({
+    required this.id,
+    required this.name,
+    required this.category,
+    required this.pricePaise,
+    required this.gstRateBp,
+    required this.isAvailable,
+    this.isVeg,
+    this.sessions = const [],
+    this.variants = const [],
+    this.addons = const [],
+  });
+  final String id, name, category;
+  final int pricePaise, gstRateBp;
+  final bool isAvailable;
+  final bool? isVeg;
+  final List<String> sessions;
+  final List<MenuOption> variants;
+  final List<MenuOption> addons;
+
+  MenuItem copyWith({int? pricePaise, bool? isAvailable}) => MenuItem(
+        id: id,
+        name: name,
+        category: category,
+        pricePaise: pricePaise ?? this.pricePaise,
+        gstRateBp: gstRateBp,
+        isAvailable: isAvailable ?? this.isAvailable,
+        isVeg: isVeg,
+        sessions: sessions,
+        variants: variants,
+        addons: addons,
+      );
+
+  factory MenuItem.fromJson(Json j) => MenuItem(
+        id: _s(j['id']),
+        name: _s(j['name']),
+        category: _s(j['category']),
+        pricePaise: _i(j['pricePaise']),
+        gstRateBp: _i(j['gstRateBp']),
+        isAvailable: _b(j['isAvailable'], true),
+        isVeg: j['isVeg'] is bool ? j['isVeg'] as bool : null,
+        sessions:
+            (j['sessions'] as List? ?? const []).whereType<String>().toList(),
+        variants: _list(j['variants']).map(MenuOption.fromJson).toList(),
+        addons: _list(j['addons']).map(MenuOption.fromJson).toList(),
+      );
+
+  static List<MenuItem> parseBrowse(Json data) =>
+      _list(data['items']).map(MenuItem.fromJson).toList();
+}
+
+/// daily_sales (owner-only) -> {date, orderCount, grossPaise,
+/// byState:[{state,orders,grossPaise}], collectedPaise,
+/// byMethod:[{method,payments,collectedPaise}]}
+/// The backend provides no net/GST/online/outstanding split; the
+/// dashboard shows only what is returned, never invented figures.
+class DailySalesState {
+  const DailySalesState({
+    required this.state,
+    required this.orders,
+    required this.grossPaise,
+  });
+  final String state;
+  final int orders;
+  final int grossPaise;
+
+  factory DailySalesState.fromJson(Json j) => DailySalesState(
+        state: _s(j['state']),
+        orders: _i(j['orders']),
+        grossPaise: _i(j['grossPaise']),
+      );
+}
+
+class DailySalesMethod {
+  const DailySalesMethod({
+    required this.method,
+    required this.payments,
+    required this.collectedPaise,
+  });
+  final String method;
+  final int payments;
+  final int collectedPaise;
+
+  factory DailySalesMethod.fromJson(Json j) => DailySalesMethod(
+        method: _s(j['method']),
+        payments: _i(j['payments']),
+        collectedPaise: _i(j['collectedPaise']),
+      );
+}
+
+class DailySales {
+  const DailySales({
+    required this.date,
+    required this.orderCount,
+    required this.grossPaise,
+    required this.byState,
+    required this.collectedPaise,
+    required this.byMethod,
+  });
+  final String date;
+  final int orderCount;
+  final int grossPaise;
+  final List<DailySalesState> byState;
+  final int collectedPaise;
+  final List<DailySalesMethod> byMethod;
+
+  int ordersInState(String state) =>
+      byState.where((s) => s.state == state).fold(0, (sum, s) => sum + s.orders);
+
+  int collectedByMethod(String method) => byMethod
+      .where((m) => m.method == method)
+      .fold(0, (sum, m) => sum + m.collectedPaise);
+
+  factory DailySales.fromJson(Json j) => DailySales(
+        date: _s(j['date']),
+        orderCount: _i(j['orderCount']),
+        grossPaise: _i(j['grossPaise']),
+        byState: _list(j['byState']).map(DailySalesState.fromJson).toList(),
+        collectedPaise: _i(j['collectedPaise']),
+        byMethod: _list(j['byMethod']).map(DailySalesMethod.fromJson).toList(),
+      );
+}
+
+/// get_available_slots slot: {id, session, startsAt, endsAt, capacity,
+/// bookedCount, remaining, isBookable}
+class SlotOption {
+  const SlotOption({
+    required this.id,
+    required this.startsAt,
+    required this.isBookable,
+    this.session,
+    this.remaining,
+  });
+  final String id, startsAt;
+  final bool isBookable;
+  final String? session;
+  final int? remaining;
+
+  factory SlotOption.fromJson(Json j) => SlotOption(
+        id: _s(j['id']),
+        startsAt: _s(j['startsAt']),
+        isBookable: _b(j['isBookable'], false),
+        session: _sn(j['session']),
+        remaining: j['remaining'] is num ? (j['remaining'] as num).toInt() : null,
+      );
+}
+
+/// order_manual_create result (order summary + manual provenance:
+/// source manual_phone/manual_walk_in, entrySurface, createdBy +
+/// creatorRole snapshot, acceptedBy = creator). State is accepted (ASAP)
+/// or scheduled — confirming is the acceptance (FR-MAN-07).
+/// Selling totals only — bought price/margin never reach this app screen.
+class ManualOrderResult {
+  const ManualOrderResult({
+    required this.orderId,
+    required this.orderNumber,
+    required this.state,
+    required this.totalPaise,
+    required this.source,
+    required this.entry,
+    this.entrySurface,
+    this.createdBy,
+    this.creatorRole,
+    this.acceptedBy,
+    this.customerId,
+  });
+  final String orderId, state, source, entry;
+  final int orderNumber, totalPaise;
+  final String? entrySurface, createdBy, creatorRole, acceptedBy, customerId;
+
+  factory ManualOrderResult.fromJson(Json j) => ManualOrderResult(
+        orderId: _s(j['orderId']),
+        orderNumber: _i(j['orderNumber']),
+        state: _s(j['state']),
+        totalPaise: _i(j['totalPaise']),
+        source: _s(j['source']),
+        entry: _s(j['entry']),
+        entrySurface: _sn(j['entrySurface']),
+        createdBy: _sn(j['createdBy']),
+        creatorRole: _sn(j['creatorRole']),
+        acceptedBy: _sn(j['acceptedBy']),
+        customerId: _sn(j['customerId']),
+      );
+}

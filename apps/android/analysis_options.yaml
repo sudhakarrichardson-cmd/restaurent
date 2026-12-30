@@ -1,0 +1,11 @@
+# No flutter_lints include (zero-dependency pubspec, offline pub get).
+analyzer:
+  language:
+    strict-casts: true
+    strict-inference: true
+linter:
+  rules:
+    - avoid_print
+    - prefer_const_constructors
+    - prefer_final_locals
+    - unnecessary_this

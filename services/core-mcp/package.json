@@ -1,7 +1,11 @@
 {
   "name": "@plotfarms-restaurent/core-mcp",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "node src/server.mjs", "start": "node src/server.mjs" }
+  "scripts": {
+    "dev": "node src/server.mjs",
+    "start": "node src/server.mjs"
+  },
+  "description": "Core tools API (vertical slice): OTP/activation auth, menu/cart/order tools, forced RLS via core_app claims. PGlite local, pg hosted."
 }

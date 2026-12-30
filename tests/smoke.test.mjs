@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { createCoreServer } from "../services/core-mcp/src/server.mjs";
 import { createWebServer } from "../apps/web/server.mjs";
 
+process.env.ALLOW_DEV_AUTH = "1"; // local demo opt-in (dev seed/devOtp)
+
 let core, web, coreBase, webBase;
 before(async () => {
   core = createCoreServer();
@@ -25,10 +27,10 @@ test("core-mcp GET /health", async () => {
   const body = await res.json();
   assert.equal(body.status, "ok");
   assert.equal(body.service, "core-mcp");
-  assert.equal(body.phase, "phase-0-hello");
+  assert.equal(body.phase, "vertical-slice");
 });
 
-test("core-mcp POST /mcp is honestly not implemented yet", async () => {
+test("core-mcp POST /mcp transport not implemented yet (tools via /api/tools)", async () => {
   const res = await fetch(`${coreBase}/mcp`, { method: "POST", body: "{}" });
   assert.equal(res.status, 501);
   const body = await res.json();
@@ -40,10 +42,10 @@ test("core-mcp unknown route is 404 JSON", async () => {
   assert.equal(res.status, 404);
 });
 
-test("web hello page serves Ruchi Counter placeholder", async () => {
+test("web app serves customer ordering page", async () => {
   const res = await fetch(`${webBase}/`);
   assert.equal(res.status, 200);
   const html = await res.text();
-  assert.match(html, /Ruchi Counter/);
-  assert.match(html, /#FFF8F0/);
+  assert.match(html, /Order food|Ruchi Counter/);
+  assert.match(html, /theme-color/);
 });

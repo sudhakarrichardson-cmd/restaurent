@@ -1,12 +1,16 @@
 name: restaurent
-description: "PlotFarms-Restaurent owner/staff Android app (working name, Phase 0 placeholder)."
+description: "PlotFarms-Restaurent owner/staff Android app (working name, first slice)."
 publish_to: "none"
-version: 0.0.1+1
+version: 0.1.0+1
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
   flutter: ">=3.19.0"
 
+# Zero pub dependencies by design: HTTP via dart:io HttpClient, no state/
+# storage/scanner plugins. `flutter pub get` works offline once the SDK is
+# installed. (flutter_lints was dropped for the same reason; re-add with
+# analysis_options include when network pub access is acceptable.)
 dependencies:
   flutter:
     sdk: flutter
@@ -14,10 +18,10 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^3.0.0
 
 flutter:
   uses-material-design: true
   # Noto Sans Telugu (400/500/600/700, subsetted) is bundled in the APK at
-  # slice build time (§19.4) — no runtime font download. Font files are not
-  # committed in Phase 0; add under assets/fonts/ with the OFL licence.
+  # packaging time (§19.4) — no runtime font download. Font files are not
+  # committed yet; add under assets/fonts/ with the OFL licence, declare
+  # fonts: here, then uncomment fontFamily in lib/theme/ruchi_theme.dart.

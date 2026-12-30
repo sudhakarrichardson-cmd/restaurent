@@ -140,7 +140,8 @@
           "items": {
             "type": "string",
             "minLength": 1
-          }
+          },
+          "description": "Plan add-on keys, e.g. 'pa_connector' gates the PA Connector plugin when addons are configured."
         }
       },
       "required": [
@@ -783,6 +784,53 @@
         },
         "recipe_bom_food_cost": {
           "type": "boolean"
+        },
+        "pa_connector": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "PA Connector plugin (PlotFarms Personal Assistant inbound). Default OFF: absent or enabled=false rejects every PA request. Connection details (app_id, secret_env NAME, branch, service pincodes, rate limit) live in the owner-only config section, never here; plan gating via plan.addons containing 'pa_connector' when addons are configured.",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "capabilities": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "check_availability": {
+                  "type": "boolean"
+                },
+                "place_order": {
+                  "type": "boolean"
+                },
+                "order_status": {
+                  "type": "boolean"
+                },
+                "cancel": {
+                  "type": "boolean"
+                },
+                "scheduled_orders": {
+                  "type": "boolean"
+                },
+                "delivery": {
+                  "type": "boolean"
+                },
+                "takeaway": {
+                  "type": "boolean"
+                }
+              },
+              "description": "Declared PA capabilities, enforced server-side. cancel honoured only when declared true; scheduled_orders/delivery/takeaway default to the restaurant modules/order_types and an explicit false refuses that fulfilment. Switch off = MODULE_DISABLED."
+            },
+            "cancel_window_minutes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1440
+            }
+          },
+          "required": [
+            "enabled"
+          ]
         }
       },
       "required": [

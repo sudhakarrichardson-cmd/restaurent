@@ -9,8 +9,10 @@ sessions, delivery/payment rules) — never by a code fork.
 Design source of truth:
 `~/workspace/your_files/plotfarms-restaurent-design/PlotFarms-Restaurent-Design.md`
 (§8 architecture, §8.9 Supabase, §10A agents, §11 MCP tools, §18 readiness,
-§19 "Ruchi Counter" UI). This repo is **Phase 0**: contracts + spikes +
-scaffold. No feature code, no deploy, no real secrets yet.
+§19 "Ruchi Counter" UI). Status: **Phase 0 close-out + vertical slice
+backend built** ("one restaurant, web order → kitchen → bill", §18.11) —
+see `docs/phase-0/close-out-and-slice.md`. No deploy, no hosted Supabase
+project, no real secrets yet (owner STOP steps in that doc).
 
 ## Locked defaults (owner-approved 2026-12-28)
 
@@ -35,54 +37,60 @@ scaffold. No feature code, no deploy, no real secrets yet.
 ```
 apps/android/       Flutter owner/staff app (placeholder; SDK not on this VM)
 apps/web/           Customer web (+ minimal owner web later) — static hello now
-services/core-mcp/  Core + MCP server: the ONLY business writer to Supabase
+services/core-mcp/  Core tools API: the ONLY business writer (MCP transport later)
 services/agent/     Agent runtime: orchestrator + 8 specialists (Phase 2)
 services/gateway/   WhatsApp/Telegram webhook gateway (Phase 2)
 skills/             9 agent Skill definitions (behaviour packs, MCP-only)
 packages/contracts/ Contract pack v1: schemas, types.d.ts, money/state guards + tests
-supabase/           Core migration (RLS forced) + isolation test suite + runner
+supabase/           Migrations 0001-0005 (RLS forced) + isolation test suite
 docs/               ADRs, security, money/GST, state machines, providers, operations, phase-0
 .github/workflows/  CI (contract/RLS/secret-scan jobs real in YAML, unrun until push; deploy disabled)
-tests/              Zero-dependency smoke tests (node:test)
-scripts/            Zero-dependency checks (lint/typecheck stand-ins, see below)
+tests/              node:test smoke + vertical-slice integration (PGlite)
+scripts/            RLS runner, demo seed, ESLint/tsconfig, sanity checks
 ```
 
-## How to run (Phase 0 hello-worlds, zero dependencies)
+## How to run (vertical slice, local)
 
-Requires Node >= 20 (developed on Node 24). No `npm install` needed yet.
+Requires Node >= 20 (developed on Node 24).
 
 ```bash
-npm test                 # smoke tests + contract pack suite (packages/contracts/*.test.mjs)
-npm run lint             # syntax + JSON/YAML sanity (scripts/check.mjs)
-npm run typecheck        # see note below — syntax-only until tsc is pinned
-npm run dev:core         # core-mcp hello server  -> http://localhost:8787/health
-npm run dev:web          # static web hello       -> http://localhost:8080/
-node services/agent/src/index.mjs     # agent hello stub
-node services/gateway/src/index.mjs   # gateway hello stub
+npm install
+npm run dev:core         # core API on in-process PGlite + demo seed -> :8787
+                         # prints demo tenant slug, role phones, activation codes
+npm run demo:seed        # persistent local PGlite seed (see close-out doc)
+npm test                 # contracts + smoke + slice integration tests
+npm run test:rls         # RLS isolation SQL suite on PGlite
+npm run lint             # ESLint (pinned) + secret/sanity check
+npm run typecheck        # tsc strict (contracts types + core TS surface)
+npm run dev:web          # customer web app
+# Manual phone/walk-in order entry: owner/manager/cashier, web "Take
+# order" after staff login + Android "Take Order" tab (docs/manual-orders.md)
+PA_CONNECTOR_DEMO=1 npm run dev:core
+                         # PA Connector plugin demo ON (default OFF per tenant;
+                         # docs/pa-connector.md)
 ```
 
-Android: Flutter SDK is **not installed on this VM**; `apps/android/` is an
-unrun placeholder. Owner-machine commands are in `apps/android/README.md`.
+Backend runtime is plain ESM `.mjs`; `typescript` + `eslint` are pinned
+devDeps and the TS surface (`services/core-mcp/src/types.ts`, `server.ts`)
+is typechecked against `packages/contracts/types.d.ts`. With
+`CORE_APP_DATABASE_URL`/`DATABASE_URL` set, Core uses the `pg` driver
+against hosted Postgres instead of local PGlite (identical SQL; hosted
+setup is an owner STOP step — `docs/phase-0/close-out-and-slice.md`).
 
-TypeScript note: the backend target is TypeScript (strict), but no compiler
-is installed here and Phase 0 pins no dependencies, so runnable code is
-plain `.mjs` (Node built-ins only) and `services/core-mcp/src/server.ts`
-shows the TS shape of the same server. Pinning `typescript` + ESLint and
-switching `typecheck`/`lint` to the real tools is a Phase 0-exit task
-(ADR 0001); until then those scripts honestly do syntax/sanity checks only.
+Android: Flutter SDK is **not installed on this VM**; `apps/android/`
+commands for the owner machine are in `apps/android/README.md`.
 
 ## Phase 0 vs the first slice
 
-- **Phase 0 (now, §18.9):** stack/security/money ADRs, contract pack, state
-  machines, provider spikes, CI/observability skeleton, re-estimate,
-  reviewer gate. Exit = PASS + slice authorised.
-- **First slice (§18.11, after Phase 0):** "One restaurant, web order →
-  kitchen → bill" — provisioning by config, activation code + OTP, menu/
-  sessions, server-side `cart_quote` + GST, customer web ordering with
-  scheduled slots, Android cashier/chef/delivery/owner views, Bluetooth
-  80mm KOT+bill, cash/UPI-on-delivery, audit, RLS/isolation tests in CI.
-  Deferred from the slice: WhatsApp/Telegram, agents/voice, online payment,
-  inventory, employee, reservations, offline, wizard/billing, full console.
+- **Phase 0 (§18.9):** stack/security/money ADRs, contract pack, state
+  machines, provider spikes plan, CI/observability skeleton, re-estimate.
+  Close-out: toolchain pinned, RLS suite green on PGlite.
+- **First slice (§18.11):** backend done (activation + OTP, menu/sessions,
+  server-side `cart_quote` + GST, scheduled slots, order lifecycle,
+  KOT/delivery role views, cash/UPI-on-delivery, audit, RLS tests).
+  Deferred: WhatsApp/Telegram, agents/voice, online payment, inventory,
+  employee, reservations, offline, wizard/billing, full console, MCP
+  transport.
 
 ## Secrets
 

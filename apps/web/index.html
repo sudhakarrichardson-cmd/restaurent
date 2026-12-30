@@ -2,38 +2,248 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PlotFarms-Restaurent — Phase 0 hello</title>
-<style>
-  /* Ruchi Counter tokens (§19.4) — identical names/values to Flutter theme. */
-  :root{
-    --color-bg:#FFF8F0; --color-surface:#FFFFFF; --color-surface-muted:#F5EFE6;
-    --color-ink:#1C1917; --color-ink-muted:#44403C;
-    --color-primary:#9A3412; --color-primary-tint:#FFEDD5;
-    --color-accent:#0F766E; --color-border:#E7E0D4;
-  }
-  body{margin:0;background:var(--color-bg);color:var(--color-ink);
-       font-family:"Noto Sans Telugu","Noto Sans",Roboto,sans-serif;line-height:1.45}
-  main{max-width:560px;margin:0 auto;padding:24px 16px}
-  .card{background:var(--color-surface);border:1px solid var(--color-border);
-        border-radius:12px;padding:16px}
-  h1{font-size:28px;line-height:36px;margin:0 0 8px}
-  .muted{color:var(--color-ink-muted)}
-  .pill{display:inline-block;background:var(--color-primary-tint);
-        color:var(--color-primary);border-radius:999px;padding:4px 12px;
-        font-weight:600;font-size:14px}
-</style>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#9A3412">
+<meta name="description" content="Order food online — browse as guest, OTP to order.">
+<title>Order food</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%239A3412'/%3E%3Ccircle cx='50' cy='50' r='26' fill='none' stroke='%23FFF8F0' stroke-width='8'/%3E%3Ccircle cx='50' cy='50' r='9' fill='%23FFF8F0'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<main>
-  <p class="pill">Phase 0 hello</p>
-  <h1>Ruchi Counter</h1>
-  <div class="card">
-    <p>Customer web placeholder for PlotFarms-Restaurent (working name).</p>
-    <p class="muted">Browse as guest, OTP to order. Menu, cart, scheduled
-    slots and checkout arrive with the first slice (§18.11) — this page only
-    proves the static shell and design tokens serve correctly.</p>
+<a class="skip" href="#menuHeading" data-i18n="skip">Skip to menu</a>
+<div id="sampleBanner" class="sample-banner" hidden role="status">
+  <strong>SAMPLE</strong> <span data-i18n="sampleBanner">Demo data — no real order will be placed.</span>
+  <button type="button" id="exitSample" class="link-btn" data-i18n="tryLive">Try live</button>
+</div>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <div class="brand">
+      <div class="logo" id="logoBox" aria-hidden="true"><span id="logoInitial">R</span><img id="logoImg" alt="" hidden></div>
+      <div class="brand-text">
+        <h1 id="restName">…</h1>
+        <p id="restDesc" class="muted"></p>
+        <p class="meta-line"><span id="openPill" class="pill pill-muted">…</span>
+          <span id="restMeta" class="muted small"></span></p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button type="button" id="langToggle" class="chip-btn" aria-label="Switch language / భాష మార్చండి">తెలుగు</button>
+      <button type="button" id="sampleToggle" class="chip-btn" aria-pressed="false">SAMPLE</button>
+      <a id="callBtn" class="chip-btn" href="#" hidden data-i18n="call">Call</a>
+      <button type="button" id="takeOrderBtn" class="chip-btn" hidden>Take order</button>
+      <button type="button" id="authBtn" class="chip-btn" data-i18n="login">Login</button>
+    </div>
   </div>
+  <div id="closedBanner" class="closed-banner wrap" hidden role="status"></div>
+</header>
+<main class="wrap" id="main">
+  <section id="trackingView" hidden aria-labelledby="trackingHeading">
+    <button type="button" class="link-btn" id="backToMenu" data-i18n="backMenu">← Back to menu</button>
+    <div class="card tracking-card">
+      <h2 id="trackingHeading" data-i18n="yourOrder">Your order</h2>
+      <p class="order-no" id="trackOrderNo"></p>
+      <p id="trackMeta" class="muted"></p>
+      <ol class="stepper" id="trackStepper"></ol>
+      <p id="trackUpdated" class="muted small" aria-live="polite"></p>
+      <div id="trackLines"></div>
+      <p class="total-row"><span data-i18n="toPay">To pay</span><strong id="trackTotal"></strong></p>
+      <div class="row-gap">
+        <button type="button" id="refreshStatus" class="btn btn-secondary" data-i18n="refresh">Refresh</button>
+        <button type="button" id="cancelOrder" class="btn btn-danger-outline" data-i18n="cancelOrder">Request cancellation</button>
+      </div>
+      <p id="trackError" class="error" role="alert" hidden></p>
+    </div>
+  </section>
+  <div id="menuView">
+    <div class="toolbar" role="search">
+      <label class="search-box">
+        <span class="sr-only" data-i18n="search">Search menu</span>
+        <input id="searchInput" type="search" autocomplete="off" data-i18n-ph="searchPh" placeholder="Search dishes…">
+      </label>
+      <div class="segmented" role="group" aria-label="Veg filter" id="vegFilter">
+        <button type="button" data-veg="all" aria-pressed="true" data-i18n="all">All</button>
+        <button type="button" data-veg="veg" aria-pressed="false"><span class="mark mark-veg" aria-hidden="true"></span><span data-i18n="veg">Veg</span></button>
+        <button type="button" data-veg="nonveg" aria-pressed="false"><span class="mark mark-nonveg" aria-hidden="true"></span><span data-i18n="nonVeg">Non-veg</span></button>
+      </div>
+    </div>
+    <div class="session-tabs" role="tablist" aria-label="Meal session" id="sessionTabs"></div>
+    <p id="sessionNote" class="muted small" aria-live="polite"></p>
+    <nav id="categoryChips" class="category-chips" aria-label="Categories"></nav>
+    <h2 id="menuHeading" class="sr-only" tabindex="-1" data-i18n="menu">Menu</h2>
+    <div id="menuStatus" aria-live="polite"></div>
+    <div id="menuList"></div>
+  </div>
+  <footer class="site-footer muted small">
+    <p><span data-i18n="poweredBy">Powered by PlotFarms</span> · <span id="tenantLabel"></span></p>
+    <form id="tenantForm" class="tenant-form">
+      <label for="tenantInput" data-i18n="restaurantCode">Restaurant code</label>
+      <input id="tenantInput" name="tenant" autocomplete="off" spellcheck="false">
+      <button type="submit" class="btn btn-secondary btn-small" data-i18n="open">Open</button>
+    </form>
+  </footer>
 </main>
+<button type="button" id="cartBar" class="cart-bar" hidden aria-haspopup="dialog">
+  <span id="cartBarText"></span><span class="cart-bar-cta" data-i18n="viewCart">View cart →</span>
+</button>
+<dialog id="cartDialog" class="drawer" aria-labelledby="cartHeading">
+  <div class="drawer-head">
+    <h2 id="cartHeading" data-i18n="yourCart">Your cart</h2>
+    <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+  </div>
+  <div class="drawer-body">
+    <div id="cartLines"></div>
+    <p id="cartEmpty" class="muted" data-i18n="cartEmpty">Your cart is empty. Add something tasty from the menu.</p>
+    <form id="checkoutForm" novalidate>
+      <fieldset>
+        <legend data-i18n="fulfilment">Delivery or pickup?</legend>
+        <div class="segmented wide" id="fulfilmentSeg" role="group">
+          <button type="button" data-order-type="delivery" aria-pressed="true" data-i18n="delivery">Delivery</button>
+          <button type="button" data-order-type="takeaway" aria-pressed="false" data-i18n="pickup">Pickup</button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend data-i18n="when">When?</legend>
+        <div class="segmented wide" id="whenSeg" role="group">
+          <button type="button" data-when="asap" aria-pressed="true" data-i18n="asap">ASAP</button>
+          <button type="button" data-when="scheduled" aria-pressed="false" data-i18n="schedule">Schedule</button>
+        </div>
+        <div id="slotPicker" hidden>
+          <div class="date-chips" id="dateChips" role="group" aria-label="Date"></div>
+          <div id="slotGrid" class="slot-grid" aria-live="polite"></div>
+          <p id="slotError" class="error" role="alert" hidden></p>
+        </div>
+      </fieldset>
+      <fieldset id="addressFields">
+        <legend data-i18n="address">Delivery address</legend>
+        <label><span data-i18n="houseStreet">House / street</span>
+          <input name="line1" autocomplete="street-address" data-i18n-ph="housePh" placeholder="House no., street"></label>
+        <label><span data-i18n="landmark">Landmark</span>
+          <input name="landmark" data-i18n-ph="landmarkPh" placeholder="Near…"></label>
+        <div class="two-col">
+          <label><span data-i18n="area">Area / locality</span><input name="area" autocomplete="address-level2"></label>
+          <label><span data-i18n="pincode">Pincode</span><input name="pincode" inputmode="numeric" autocomplete="postal-code" maxlength="6"></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend data-i18n="yourDetails">Your details</legend>
+        <div class="two-col">
+          <label><span data-i18n="name">Name</span><input name="customerName" autocomplete="name"></label>
+          <label><span data-i18n="phone">Phone</span><input name="customerPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="98XXXXXXXX"></label>
+        </div>
+        <label><span data-i18n="note">Note for kitchen (optional)</span><input name="note"></label>
+      </fieldset>
+      <fieldset>
+        <legend data-i18n="payment">Payment</legend>
+        <label class="radio-row"><input type="radio" name="paymentChoice" value="cash" checked>
+          <span data-i18n="cash">Cash</span><span class="muted small" id="cashHint"></span></label>
+        <label class="radio-row"><input type="radio" name="paymentChoice" value="upi">
+          <span data-i18n="upi">UPI</span><span class="muted small" id="upiHint"></span></label>
+      </fieldset>
+      <section class="bill" aria-labelledby="billHeading">
+        <h3 id="billHeading" data-i18n="bill">Bill</h3>
+        <div id="billLines" aria-live="polite"></div>
+        <p id="freeDeliveryNote" class="muted small"></p>
+        <div class="progress" id="freeProgress" hidden><div id="freeProgressBar"></div></div>
+        <p id="quoteError" class="error" role="alert" hidden></p>
+      </section>
+      <p id="checkoutError" class="error" role="alert" hidden></p>
+      <button type="submit" id="placeOrderBtn" class="btn btn-primary btn-block"></button>
+      <p class="muted small centre" id="loginHint"></p>
+    </form>
+  </div>
+</dialog>
+<dialog id="itemDialog" class="sheet" aria-labelledby="itemDialogName">
+  <form method="dialog" id="itemForm">
+    <div class="drawer-head">
+      <h2 id="itemDialogName"></h2>
+      <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+    </div>
+    <div id="itemDialogBody" class="drawer-body"></div>
+    <div class="sheet-foot">
+      <div class="stepper-ctl" role="group" aria-label="Quantity">
+        <button type="button" id="itemQtyMinus" aria-label="Decrease quantity">−</button>
+        <output id="itemQtyOut" aria-live="polite">1</output>
+        <button type="button" id="itemQtyPlus" aria-label="Increase quantity">+</button>
+      </div>
+      <button type="submit" id="itemAddBtn" class="btn btn-primary"></button>
+    </div>
+  </form>
+</dialog>
+<dialog id="authDialog" class="sheet" aria-labelledby="authHeading">
+  <div class="drawer-head">
+    <h2 id="authHeading" data-i18n="loginOtp">Login with OTP</h2>
+    <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+  </div>
+  <div class="drawer-body">
+    <p class="muted" data-i18n="otpWhy">Browse freely as a guest. Login with a phone OTP only to place your order.</p>
+    <form id="otpRequestForm">
+      <label><span data-i18n="phone">Phone</span>
+        <input name="phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="98XXXXXXXX"></label>
+      <button type="submit" class="btn btn-primary btn-block" data-i18n="sendOtp">Send OTP</button>
+    </form>
+    <form id="otpVerifyForm" hidden>
+      <label><span data-i18n="enterOtp">Enter OTP</span>
+        <input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="8"></label>
+      <p id="devOtpNote" class="dev-note" hidden></p>
+      <button type="submit" class="btn btn-primary btn-block" data-i18n="verify">Verify &amp; login</button>
+      <button type="button" id="otpBack" class="link-btn" data-i18n="changePhone">Change phone number</button>
+    </form>
+    <p id="authError" class="error" role="alert" hidden></p>
+    <div id="loggedInBox" hidden>
+      <p id="loggedInText"></p>
+      <button type="button" id="logoutBtn" class="btn btn-secondary" data-i18n="logout">Logout</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="manualDialog" class="drawer" aria-labelledby="manualHeading">
+  <div class="drawer-head">
+    <h2 id="manualHeading">Take order (staff)</h2>
+    <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+  </div>
+  <div class="drawer-body">
+    <form id="manualForm" novalidate>
+      <fieldset><legend>Order entry</legend>
+        <label><span>Entry</span>
+          <select name="entry" id="manualEntry"><option value="phone">Phone</option>
+            <option value="walk_in">Walk-in</option></select></label>
+        <label id="manualBranchWrap" hidden><span>Branch (owner)</span>
+          <select name="branchId" id="manualBranch"></select></label>
+        <label><span>Customer name</span>
+          <input name="customerName" id="manualCustomerName"></label>
+        <label><span>Customer phone</span>
+          <input name="customerPhone" id="manualCustomerPhone" type="tel" inputmode="tel" placeholder="98XXXXXXXX"></label>
+        <p class="muted" id="manualCustomerHint" hidden>
+          Walk-in takeaway: name/phone optional (name/token for handover is enough).</p>
+        <label><span>Type</span>
+          <select name="orderType" id="manualOrderType">
+            <option value="delivery">Delivery</option>
+            <option value="takeaway">Takeaway / pickup</option></select></label>
+        <div id="manualAddress">
+          <label><span>House / street</span><input name="line1"></label>
+          <label><span>Area / locality</span><input name="area"></label>
+          <label><span>Pincode</span><input name="pincode" inputmode="numeric"></label>
+          <label><span>Landmark</span><input name="landmark"></label>
+        </div>
+        <label><span>When (slot)</span>
+          <select name="slotId" id="manualSlot"><option value="">ASAP</option></select></label>
+      </fieldset>
+      <fieldset><legend>Items</legend><div id="manualItems"></div></fieldset>
+      <fieldset><legend>Payment</legend>
+        <label><span>Method</span>
+          <select name="paymentChoice"><option value="cash">Cash</option>
+            <option value="upi">UPI</option></select></label>
+        <label class="radio-row"><input type="checkbox" name="paymentCollected">
+          <span>Payment already collected</span></label>
+        <label><span>Note for kitchen (optional)</span><input name="note"></label>
+      </fieldset>
+      <section class="bill"><h3>Bill (server quote)</h3>
+        <div id="manualBill" aria-live="polite"></div></section>
+      <p id="manualError" class="error" role="alert" hidden></p>
+      <button type="submit" id="manualSubmit" class="btn btn-primary btn-block">Place manual order</button>
+    </form>
+  </div>
+</dialog>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script type="module" src="/app.js"></script>
 </body>
 </html>

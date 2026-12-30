@@ -1,0 +1,188 @@
+{
+  "$id": "https://plotfarms.com/contracts/v1/pa_inbound.request.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Frozen App Interface v1 (VegiStore/Textiles adapter pattern). Auth is by header, not body: x-pa-timestamp (unix seconds) + x-pa-signature sha256=<hex HMAC_SHA256(secret, timestamp + '.' + raw body)>. app_id maps server-side to tenant/branch; tenant/branch/role are never client-asserted. Money is integer paise, server-priced. See docs/pa-connector.md.",
+  "properties": {
+    "action": {
+      "enum": [
+        "check_availability",
+        "place_order",
+        "order_status",
+        "cancel"
+      ],
+      "type": "string"
+    },
+    "address": {
+      "additionalProperties": false,
+      "properties": {
+        "area": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "city": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "landmark": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "line1": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "line2": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pincode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "app_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+    },
+    "app_order_id": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "customer": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "phone": {
+          "minLength": 10,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "phone"
+      ],
+      "type": "object"
+    },
+    "items": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "addon_ids": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "item_id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "qty": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "variant_id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "variant_name": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "type": "array"
+    },
+    "note": {
+      "type": "string"
+    },
+    "order_type": {
+      "enum": [
+        "delivery",
+        "takeaway"
+      ],
+      "type": "string"
+    },
+    "pa_request_id": {
+      "description": "PA idempotency key. Required for place_order; duplicate = same order, never a second one. Also accepted to look up order_status/cancel.",
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+    },
+    "payment_method": {
+      "description": "PA never collects money; the restaurant invoices/collects. Online-now is not a PA method.",
+      "enum": [
+        "cash_on_delivery",
+        "upi_on_delivery",
+        "pay_at_counter"
+      ],
+      "type": "string"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "scheduled_for": {
+      "description": "ISO timestamp of a slot start; absent = ASAP. Resolved to a slot server-side; capacity is reserved atomically (SLOT_FULL).",
+      "type": "string"
+    },
+    "slot_id": {
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "app_id",
+    "action"
+  ],
+  "title": "PA Connector inbound \u2014 request (POST /pa/inbound)",
+  "type": "object"
+}

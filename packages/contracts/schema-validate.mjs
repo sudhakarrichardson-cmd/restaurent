@@ -52,7 +52,7 @@ function check(schema, value, path, file, errors) {
     const target = resolveRef(schema.$ref, file);
     check(target.schema, value, path, target.file, errors);
     // Sibling keywords next to $ref still apply (2020-12).
-    const { $ref, ...siblings } = schema;
+    const { $ref: _ref, ...siblings } = schema;
     if (Object.keys(siblings).length) check(siblings, value, path, file, errors);
     return;
   }

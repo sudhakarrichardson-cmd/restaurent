@@ -1,5 +1,6 @@
-// TypeScript target shape of src/server.mjs — UNCOMPILED in Phase 0 (no tsc
-// on the build VM; toolchain pinned at Phase 0 exit, ADR 0001). Kept beside
+// TypeScript target shape of src/server.mjs. Toolchain pinned at Phase 0
+// close-out (typescript + eslint devDeps; `npm run typecheck` checks this
+// file + src/types.ts against packages/contracts/types.d.ts). Kept beside
 // the runnable .mjs so the TS migration is a rename + types, not a rewrite.
 // When pinned: strict tsconfig, Fastify, @modelcontextprotocol/sdk
 // Streamable HTTP transport on POST /mcp, JWT verification middleware,
@@ -13,7 +14,7 @@ export interface HealthResponse {
 }
 
 export function health(): HealthResponse {
-  return { status: "ok", service: "core-mcp", phase: "phase-0-hello", version: "0.0.0" };
+  return { status: "ok", service: "core-mcp", phase: "vertical-slice", version: "0.1.0" };
 }
 
 // TODO(phase-0-exit): bootstrap() — build Fastify app, register /health,

@@ -1,15 +1,13 @@
-// Zero-dependency Phase 0 checks: JS syntax (node --check), JSON parse,
-// basic YAML sanity (tabs / trailing-space-free, non-empty), secret-pattern
-// tripwire. This is NOT ESLint and NOT tsc: no compiler/linter is installed
-// on this VM and Phase 0 pins no dependencies. ADR 0001 schedules pinning
-// typescript + ESLint at Phase 0 exit; CI jobs keep the same names so the
-// switch is a script-body change, not a pipeline change.
+// Repo sanity checks run after ESLint in `npm run lint`: JS syntax
+// (node --check), JSON parse, basic YAML sanity, secret-pattern tripwire.
+// (typescript + eslint are pinned devDeps since Phase 0 close-out;
+// `npm run typecheck` is real tsc, `npm run lint` is real ESLint + this.)
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, extname } from "node:path";
 
 const root = new URL("..", import.meta.url).pathname;
-const skip = new Set(["node_modules", ".git", "build", "dist"]);
+const skip = new Set(["node_modules", ".git", "build", "dist", ".local", ".cache"]);
 const files = [];
 (function walk(dir) {
   for (const name of readdirSync(dir)) {
@@ -41,13 +39,14 @@ for (const p of files) {
   // (.env.example placeholders use <angle-brackets> and do not match.)
   // Exempt the two files that define the secret patterns themselves:
   // this checker and the CI secret-scan job (which grep-excludes both).
-  if (!rel.endsWith("scripts/check.mjs") && !rel.endsWith(".github/workflows/ci.yml")) {
+  if (!rel.endsWith("scripts/check.mjs") && !rel.endsWith(".github/workflows/ci.yml")
+      && !/\.(png|jpe?g|gif|webp|ico|pdf|zip|wasm|apk|aab|woff2?)$/i.test(rel)) {
     const text = readFileSync(p, "utf8");
     if (/(sk-live|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/.test(text))
       fail(`${rel}: possible live secret — remove and rotate`);
   }
 }
 
-const mode = process.argv.includes("--typecheck") ? "typecheck(syntax-only stand-in)" : "lint(sanity stand-in)";
+const mode = "check";
 if (failures) { console.error(`${mode}: ${failures} failure(s)`); process.exit(1); }
 console.log(`${mode}: OK (${files.length} files scanned)`);

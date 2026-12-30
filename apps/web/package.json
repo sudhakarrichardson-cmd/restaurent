@@ -1,7 +1,1 @@
-{
-  "name": "@plotfarms-restaurent/web",
-  "version": "0.0.0",
-  "private": true,
-  "type": "module",
-  "scripts": { "dev": "node server.mjs" }
-}
+{"name":"@plotfarms-restaurent/web","private":true,"scripts":{"dev":"node server.mjs","test":"node --test smoke.test.mjs"},"type":"module","version":"0.0.0"}

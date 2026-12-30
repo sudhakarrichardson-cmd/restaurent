@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotfarms.com/contracts/v1/order_manual_create.response.schema.json",
+  "title": "order_manual_create \u2014 response data",
+  "description": "Order summary (camelCase tool boundary) plus manual provenance echo: source manual_phone/manual_walk_in, entry, entrySurface, createdBy + creatorRole snapshot + acceptedBy (creator = acceptor). State is accepted (ASAP) or scheduled. Bill total equals the server quote grand total. payment, when payment_collected was sent, is the atomically recorded collection (also returned on idempotent replay; never double-recorded). No bought-price/margin fields.",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "orderId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "orderNumber": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "state": {
+      "$ref": "common.schema.json#/$defs/order_state"
+    },
+    "channel": {
+      "type": "string",
+      "enum": [
+        "manual_phone",
+        "manual_walk_in"
+      ]
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "manual_phone",
+        "manual_walk_in"
+      ]
+    },
+    "entry": {
+      "type": "string",
+      "enum": [
+        "phone",
+        "walk_in"
+      ]
+    },
+    "createdBy": {
+      "type": "string",
+      "minLength": 1
+    },
+    "totalPaise": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "idempotencyKey": {
+      "type": "string",
+      "minLength": 1
+    },
+    "entrySurface": {
+      "type": "string",
+      "enum": [
+        "android_app",
+        "web_console"
+      ]
+    },
+    "creatorRole": {
+      "type": "string",
+      "enum": [
+        "owner",
+        "manager",
+        "cashier"
+      ]
+    },
+    "acceptedBy": {
+      "type": "string",
+      "minLength": 1
+    },
+    "customerId": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Null for anonymous walk-in takeaway."
+    }
+  },
+  "required": [
+    "orderId",
+    "state",
+    "channel",
+    "source",
+    "entry",
+    "entrySurface",
+    "createdBy",
+    "creatorRole",
+    "acceptedBy",
+    "totalPaise"
+  ]
+}

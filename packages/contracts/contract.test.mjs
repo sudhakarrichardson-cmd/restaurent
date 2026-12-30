@@ -54,7 +54,7 @@ const branch = {
 
 test('all schema files: valid JSON, draft 2020-12, $id, title', () => {
   const files = readdirSync(join(HERE, 'schemas')).filter((f) => f.endsWith('.json'));
-  assert.equal(files.length, 51); // common+envelope+error+pagination+config + 23 tools x request/response
+  assert.equal(files.length, 55); // common+envelope+error+pagination+config + 23 tools x request/response + PA inbound pair + manual order pair
   for (const file of files) {
     const schema = JSON.parse(readFileSync(join(HERE, 'schemas', file), 'utf8'));
     assert.equal(schema.$schema, 'https://json-schema.org/draft/2020-12/schema', file);
@@ -424,6 +424,21 @@ test('config.schema.json accepts fictional sample, rejects locked-default violat
   badGstin.branches[0].gst.gstin = 'NOT-A-GSTIN';
   invalid('config.schema.json', badGstin, 'GSTIN pattern');
 
+  const withPa = structuredClone(config);
+  withPa.modules.pa_connector = {
+    enabled: false,
+    capabilities: {
+      check_availability: true, place_order: true, order_status: true,
+      cancel: true, scheduled_orders: true, delivery: true, takeaway: true,
+    },
+    cancel_window_minutes: 10,
+  };
+  withPa.plan.addons = ['pa_connector'];
+  valid('config.schema.json', withPa);
+  const paSecret = structuredClone(withPa);
+  paSecret.modules.pa_connector.secret = 'nope';
+  invalid('config.schema.json', paSecret, 'PA secret value never in config (secret_env name only, owner section)');
+
   const withSecret = structuredClone(config);
   withSecret.whatsapp_token = 'secret';
   invalid('config.schema.json', withSecret, 'secrets never in config');
@@ -556,4 +571,94 @@ test('slice write tools: menu create/update/availability, staff invite, queue', 
   const leakyQueue = structuredClone(queue);
   leakyQueue.orders[0].food_cost_paise = 18000;
   invalid('order_queue.response.schema.json', leakyQueue, 'queue with food cost');
+});
+
+test('PA connector schemas: frozen interface, Rule 7 fields schema-absent', () => {
+  valid('pa_inbound.request.schema.json', {
+    app_id: 'demo-pa', action: 'place_order', pa_request_id: 'req-1',
+    order_type: 'delivery',
+    customer: { name: 'Sample', phone: '9000000001' },
+    address: { line1: '1 Sample St', pincode: '524201' },
+    items: [{ name: 'Masala Dosa', qty: 2 }],
+  });
+  invalid('pa_inbound.request.schema.json',
+    { app_id: 'demo-pa', action: 'refund' }, 'unknown PA action');
+  valid('pa_inbound.response.schema.json', {
+    action: 'check_availability', availability: 'partial', order_type: 'delivery',
+    items: [
+      { item_id: 'i1', name: 'Masala Dosa', variant_id: null, qty: 2,
+        status: 'available', rate_paise: 12900, amount_paise: 25800 },
+      { item_id: null, name: 'Nope', variant_id: null, qty: 1,
+        status: 'unavailable', rate_paise: null, amount_paise: 0 },
+    ],
+    subtotal_paise: 25800, delivery_paise: 3000, tax_paise: 1372,
+    total_paise: 28800, currency: 'INR',
+    minimum_order_paise: 9900, minimum_order_met: true,
+  });
+  valid('pa_inbound.response.schema.json', {
+    action: 'order_status', app_order_id: UUID, order_number: 1001,
+    status: 'preparing', status_text: 'Your food is being prepared.',
+    order_type: 'takeaway', payment_state: 'unpaid', total_paise: 12900,
+    currency: 'INR', scheduled_for: null,
+    items: [{ name: 'Masala Dosa', variant_name: null, qty: 1,
+      rate_paise: 12900, amount_paise: 12900 }],
+  });
+  // Rule 7: cost/margin/supplier/history can never ride a PA response.
+  const leaky = {
+    action: 'place_order', app_order_id: UUID, order_number: 1001,
+    pa_request_id: 'req-1', status: 'placed', status_text: 'Order placed.',
+    order_type: 'delivery', total_paise: 15900, currency: 'INR',
+    scheduled_for: null, idempotent_replay: false, bought_price_paise: 5500,
+  };
+  invalid('pa_inbound.response.schema.json', leaky, 'PA response with bought price');
+  const walkNames = (node, acc = []) => {
+    if (node && typeof node === 'object') {
+      if (node.properties) acc.push(...Object.keys(node.properties));
+      for (const v of Object.values(node)) walkNames(v, acc);
+    }
+    return acc;
+  };
+  const names = walkNames(loadSchema('pa_inbound.response.schema.json')).join(' ');
+  for (const banned of ['bought', 'margin', 'cost', 'supplier', 'history']) {
+    assert.ok(!names.includes(banned), `PA response schema must not contain ${banned}`);
+  }
+});
+
+test('manual order schemas: staff entry shape, no cost fields', () => {
+  valid('order_manual_create.request.schema.json', {
+    entry: 'phone', entry_surface: 'web_console',
+    customer: { name: 'Sample', phone: '9000000001' },
+    order_type: 'delivery',
+    lines: [{ item_id: 'itm_1', qty: 2 }],
+    address: { line1: '1 Sample St', pincode: '524201' },
+    payment_method: 'cash_on_delivery', idempotency_key: UUID,
+  });
+  // Anonymous walk-in takeaway: no customer at all (FR-MAN-02).
+  valid('order_manual_create.request.schema.json', {
+    entry: 'walk_in', entry_surface: 'android_app', branch_id: UUID,
+    order_type: 'takeaway',
+    lines: [{ item_id: 'itm_1', qty: 1 }],
+    payment_method: 'pay_at_counter',
+    payment_collected: { method: 'upi', amount_paise: 15900 },
+    idempotency_key: UUID,
+  });
+  invalid('order_manual_create.request.schema.json', {
+    entry: 'whatsapp', entry_surface: 'web_console',
+    customer: { name: 'Sample', phone: '9000000001' },
+    order_type: 'takeaway', lines: [{ item_id: 'itm_1', qty: 1 }],
+    idempotency_key: UUID,
+  }, 'entry is phone|walk_in only');
+  invalid('order_manual_create.request.schema.json', {
+    entry: 'phone',
+    customer: { name: 'Sample', phone: '9000000001' },
+    order_type: 'takeaway', lines: [{ item_id: 'itm_1', qty: 1 }],
+    idempotency_key: UUID,
+  }, 'entry_surface is required (FR-MAN-08)');
+  valid('order_manual_create.response.schema.json', {
+    orderId: UUID, orderNumber: 1001, state: 'accepted',
+    channel: 'manual_walk_in', source: 'manual_walk_in', entry: 'walk_in',
+    entrySurface: 'android_app', createdBy: UUID, creatorRole: 'cashier',
+    acceptedBy: UUID, customerId: null, totalPaise: 15900,
+    idempotencyKey: UUID,
+  });
 });
