@@ -163,6 +163,16 @@ jobs:
           timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' \
             || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
       - run: bash scripts/emulator-test.sh "$RUNNER_TEMP/phone-test-results"
+      - name: Small copies of the pictures in this log, for the test report
+        if: always()
+        run: |
+          sudo apt-get install -yq imagemagick > /dev/null
+          tail -30 "$RUNNER_TEMP/phone-test-results/server-log.txt"
+          mkdir "$RUNNER_TEMP/small"
+          for f in "$RUNNER_TEMP"/phone-test-results/*.png; do
+            convert "$f" -resize 540x -quality 72 "$RUNNER_TEMP/small/$(basename "$f" .png).jpg"
+          done
+          tar cf - -C "$RUNNER_TEMP/small" . | base64 -w 4000 | sed 's/^/PIC:/'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

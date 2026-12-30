@@ -302,6 +302,9 @@ class PhoneFlow {
   // ---- the checklist ------------------------------------------------------
 
   Future<void> run() async {
+    // The phone's own keyboard would overwrite typed text now and then;
+    // scripts/emulator-by-hand.mjs types with a real one.
+    t.testTextInput.register();
     app = AppSession(store: store, printer: printer);
     await t.pumpWidget(RestaurentApp(session: app));
     await pause(1500);
