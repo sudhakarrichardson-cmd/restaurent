@@ -51,6 +51,15 @@ const LEGACY_MARKERS = {
     "to_regprocedure('app.record_payment_amount(uuid, bigint)') IS NOT NULL",
 };
 
+// 0001 was corrected before any hosted database existed: it used
+// ALTER ROLE ... NOSUPERUSER, which a hosted Supabase owner may not run. A
+// local database that applied the first version has the same schema, so its
+// recorded checksum is still accepted. Do not add to this list for a
+// migration that has reached a hosted database.
+const ACCEPTED_OLD_CHECKSUMS = {
+  "0001_phase0_core.sql": ["0dfb5c9c21fd04c14371c6d83139e058cd36ff446fae06bb552bd5f17a7cacd7"],
+};
+
 // Migration files carry exactly one outer BEGIN;/COMMIT; pair (so they
 // also run standalone via psql / Supabase CLI). The runner strips that
 // pair and wraps the body in its own transaction together with the
@@ -141,7 +150,8 @@ async function runMigrations(session) {
   const skipped = [];
   for (const file of files) {
     if (recorded.has(file.name)) {
-      if (recorded.get(file.name) !== file.checksum) {
+      if (recorded.get(file.name) !== file.checksum
+          && !ACCEPTED_OLD_CHECKSUMS[file.name]?.includes(recorded.get(file.name))) {
         throw new Error(
           `migration ${file.name} was already applied but its file has ` +
           "changed (checksum mismatch); applied migrations are immutable " +

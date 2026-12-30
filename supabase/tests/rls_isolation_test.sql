@@ -930,6 +930,32 @@ SELECT pg_temp.assert_eq(
 ROLLBACK;
 
 
+-- 0007: tax profile is owner-only; the counter and the invoice columns are
+-- out of reach for core_app whatever the claims say.
+INSERT INTO public.branch_tax_profile
+  (tenant_id, branch_id, legal_name, address, gstin, invoice_prefix)
+VALUES ('aaaaaaaa-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-000000000011',
+        'A','A','37ABCDE1234F1Z5','AAA');
+BEGIN;
+SET LOCAL ROLE core_app;
+SELECT pg_temp.set_claims('aaaaaaaa-0000-0000-0000-000000000001',NULL,
+  'aaaaaaaa-0000-0000-0000-000000000101',NULL,NULL,'owner');
+SELECT pg_temp.assert_eq((SELECT count(*) FROM public.branch_tax_profile),1,
+  'owner reads own tax profile');
+SELECT pg_temp.set_claims('aaaaaaaa-0000-0000-0000-000000000001',
+  'aaaaaaaa-0000-0000-0000-000000000011',
+  'aaaaaaaa-0000-0000-0000-000000000103',NULL,NULL,'cashier');
+SELECT pg_temp.assert_eq((SELECT count(*) FROM public.branch_tax_profile),0,
+  'cashier cannot read tax profile');
+SELECT pg_temp.set_claims('bbbbbbbb-0000-0000-0000-000000000002',NULL,
+  'bbbbbbbb-0000-0000-0000-000000000101',NULL,NULL,'owner');
+SELECT pg_temp.assert_eq((SELECT count(*) FROM public.branch_tax_profile),0,
+  'other tenant owner cannot read tax profile');
+SELECT pg_temp.assert_eq(
+  has_table_privilege('core_app','public.invoice_counter','SELECT')::int,0,
+  'core_app has no access to the invoice counter');
+ROLLBACK;
+
 -- Cleanup seed (cascade).
 DELETE FROM public.tenant WHERE id IN
   ('aaaaaaaa-0000-0000-0000-000000000001','bbbbbbbb-0000-0000-0000-000000000002');

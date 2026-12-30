@@ -72,8 +72,24 @@ END $$;
 -- app_definer via the approved ops path and keep the same attributes --
 -- never weaken to service_role for request handling (ADR D-SEC-1/D-SEC-3),
 -- and never grant app_definer membership to core_app or a login role.
-ALTER ROLE core_app NOBYPASSRLS NOSUPERUSER;
-ALTER ROLE app_definer NOLOGIN NOBYPASSRLS NOSUPERUSER;
+-- A hosted Supabase owner is not a superuser and may not even name the
+-- SUPERUSER attribute, so check instead of altering, and fail loudly.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('core_app','app_definer')
+              AND (rolsuper OR rolbypassrls)) THEN
+    RAISE EXCEPTION 'core_app and app_definer must not be superuser or bypass RLS';
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_definer' AND rolcanlogin) THEN
+    RAISE EXCEPTION 'app_definer must not be able to log in';
+  END IF;
+  -- ALTER FUNCTION ... OWNER TO app_definer needs the migration owner to be
+  -- a member of it, and later CREATE OR REPLACE needs its rights. Only this
+  -- non-request role gets the grant; superusers do not need it.
+  IF NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN
+    EXECUTE format('GRANT app_definer TO %I', current_user);
+  END IF;
+END $$;
 
 CREATE SCHEMA IF NOT EXISTS app;
 REVOKE ALL ON SCHEMA app FROM PUBLIC;

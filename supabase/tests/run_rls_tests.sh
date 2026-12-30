@@ -41,11 +41,12 @@ if ! command -v psql >/dev/null 2>&1; then
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MIGRATION="$SCRIPT_DIR/../migrations/0001_phase0_core.sql"
 TESTS="$SCRIPT_DIR/rls_isolation_test.sql"
 
-echo "Applying migration: $MIGRATION"
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$MIGRATION"
+for MIGRATION in "$SCRIPT_DIR"/../migrations/*.sql; do
+  echo "Applying migration: $(basename "$MIGRATION")"
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$MIGRATION"
+done
 
 echo "Running RLS isolation tests: $TESTS"
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$TESTS"

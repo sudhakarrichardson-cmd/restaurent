@@ -1,6 +1,6 @@
 // RLS isolation suite runner (npm run test:rls).
 //
-// Applies migrations 0001+0002+0003 to a fresh in-process PGlite (real Postgres
+// Applies every migration to a fresh in-process PGlite (real Postgres
 // WASM, pgcrypto contrib) and runs supabase/tests/rls_isolation_test.sql
 // statement-by-statement — the same way psql would. (Sending the whole
 // file as one simple-query string would wrap it in one implicit

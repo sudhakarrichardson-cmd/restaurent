@@ -82,6 +82,7 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
       order_types: ["delivery", "takeaway"],
       payment_methods: ["cash_on_delivery", "upi_on_delivery", "pay_at_counter"],
       modules: {
+        web_ordering: true, manual_orders: true,
         scheduled_orders: true, table_reservations: false, inventory: false,
         // PA Connector plugin: OFF by default; demo-on only via explicit
         // seed option (PA_CONNECTOR_DEMO=1 / demo:seed -- --pa).
@@ -124,7 +125,7 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
         JSON.stringify(publicConfig),
         JSON.stringify({ accept_timeout_minutes: 5, kot_print: true, bill_print: true }),
         JSON.stringify({
-          plan: "demo", gstin: null,
+          plan: "demo",
           // PA Connector connection details (owner-only section).
           // secret_env is the NAME of a server env var — never a value.
           pa_connector: {
@@ -136,6 +137,18 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
           },
         }),
       ],
+    );
+
+    // Fictional GSTIN: correct shape, not a registered business.
+    // (Skipped on a pre-0007 schema, which the migration tests still seed.)
+    const [{ has_tax }] = await q(
+      "SELECT to_regclass('public.branch_tax_profile') IS NOT NULL AS has_tax");
+    if (has_tax) await q(
+      `INSERT INTO public.branch_tax_profile
+         (tenant_id, branch_id, legal_name, address, gstin, invoice_prefix)
+       VALUES ($1,$2,'Demo Dosa House (fictional)','1 Demo Street, Kavali 524201',
+               '37ABCDE1234F1Z5','DEM')`,
+      [tenantId, branchId],
     );
 
     const memberships = {};
