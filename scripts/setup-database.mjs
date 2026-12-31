@@ -29,6 +29,19 @@ function scramVerifier(password) {
 const SCHEMAS = ["restaurent", "restaurent_app"];
 const ROLES = ["restaurent_core", "restaurent_definer"];
 
+// For a computer with several local Supabase projects (npm run local:setup).
+// A new one has nothing in `public`; tables there mean that another project
+// answers on this port. Reads only. A shared server does not call this.
+export async function refuseOtherProject(db) {
+  const [{ ours, others }] = await db.query(`SELECT
+    to_regclass('restaurent.schema_migrations') IS NOT NULL AS ours,
+    (SELECT count(*)::int FROM pg_tables WHERE schemaname = 'public') AS others`);
+  if (!ours && others) {
+    throw new Error("the database in .env belongs to another project on this computer. Nothing was "
+      + "changed. Give the restaurant its own ports: docs/local-setup-windows.md, step 2.");
+  }
+}
+
 export async function setupDatabase({ adminUrl, password }) {
   if (!/^[A-Za-z0-9]{24,}$/.test(password ?? "")) {
     throw new Error("CORE_APP_DB_PASSWORD needs 24 or more letters and digits (openssl rand -hex 24)");

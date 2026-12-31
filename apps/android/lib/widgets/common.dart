@@ -124,7 +124,9 @@ class LiveViewState<T> extends State<LiveView<T>> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const Icon(Icons.cloud_off, size: 48),
             const SizedBox(height: 12),
-            Text(errorText(_error!), textAlign: TextAlign.center),
+            Text(errorText(_error!),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyLarge),
             const SizedBox(height: 16),
             FilledButton.icon(
                 onPressed: refresh,
@@ -177,7 +179,10 @@ Widget liveList<T>(List<T> items, Widget Function(BuildContext, T) itemBuilder,
       itemBuilder: (c, i) => items.isEmpty
           ? Padding(
               padding: const EdgeInsets.all(32),
-              child: Text(empty, textAlign: TextAlign.center))
+              // The theme's colour: the kitchen screen is dark.
+              child: Text(empty,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(c).textTheme.bodyLarge))
           : itemBuilder(c, items[i]),
     );
 
