@@ -105,7 +105,13 @@ test("WhatsApp voice message is heard, echoed and answered with buttons; a faile
   const stt = await until((s) => s.url === "/speech-to-text", "speech request");
   assert.equal(stt.headers["api-subscription-key"], "sk");
   await until(toPerson("919000000502")); // this one was answered with 500
-  await db.withAdmin((q) => q("UPDATE restaurent.chat_message SET retry_at = now() WHERE delivery = 'queued'"));
+  // Core queues it again only once the failure is reported, a moment later.
+  for (let queued = [], i = 0; !queued.length; i++) {
+    assert.ok(i < 240, "the failed send was not queued again");
+    await new Promise((r) => { setTimeout(r, 25); });
+    queued = await db.withAdmin((q) => q(
+      "UPDATE restaurent.chat_message SET retry_at = now() WHERE delivery = 'queued' AND attempts > 0 RETURNING id"));
+  }
   const { body } = await until(toPerson("919000000502"));
   assert.match(body.interactive.body.text, /విన్నది.*ఫిల్టర్/s);
   assert.match(body.interactive.body.text, /× 3 {2}₹147/);
