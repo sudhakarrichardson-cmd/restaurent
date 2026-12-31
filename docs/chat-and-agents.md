@@ -29,6 +29,11 @@ With `npm run dev:core` and `npm run dev:chat` running, open <http://localhost:8
 | Owner | ఈరోజు అమ్మకాలు ఎంత? / butter naan price 85 cheyyandi |
 | Cashier | orders / accept 1001 |
 | Chef | orders / start 1001 / ready 1001 |
+| Chef | stock / used 2 kg chicken / waste 1 l milk: went sour |
+| Owner | stock / draft purchase / confirm po 1 / po 1 received |
+| Any staff | attendance in / attendance out / my tasks |
+| Customer | I want to book a table / my table booking status |
+| Cashier | table bookings / confirm booking 1 |
 | Anyone | manager tho matladali |
 
 "Speak" uses the browser's own speech recognition (Chrome sends that sound to
@@ -74,7 +79,8 @@ Switches: `modules.chat_ordering` and `modules.voice_ordering`, plus one switch 
 
 ## Not included
 
-- Inventory and employee agents answer "not switched on yet" (Phase 3).
+- Bought prices, refunds, reports and corrections of attendance stay in the app.
+- Paying online happens in the web shop, not in the chat.
 - Assigning a delivery person, recording payments and inviting staff stay in the app.
 - Price changes cannot be scheduled. No Chats screen in the Android app.
 - Run one gateway process only: conversations are ordered in its memory.

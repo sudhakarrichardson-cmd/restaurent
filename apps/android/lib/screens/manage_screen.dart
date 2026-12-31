@@ -260,6 +260,7 @@ class _InviteDialogState extends State<_InviteDialog> {
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: _role,
               decoration: const InputDecoration(labelText: 'Job'),
               items: [
@@ -628,6 +629,7 @@ class _TaxDialogState extends State<_TaxDialog> {
           field(_gstin, 'GSTIN'),
           field(_prefix, 'Invoice prefix', help: '1 to 3 letters or digits'),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: _scheme,
             decoration: const InputDecoration(labelText: 'Scheme'),
             items: const [

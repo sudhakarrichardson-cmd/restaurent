@@ -36,7 +36,13 @@ Bluetooth printer.** Zero pub dependencies.
   fields, GST bill (tax invoice, bill of supply, or plain bill).
 - `android/.../`: `BluetoothPrinter.kt`, `SecureStore.kt`, `MainActivity.kt`.
 
-Not built: QR scan, push notifications, offline sync, Telugu fonts.
+- `lib/offline/`: orders taken without internet. `money.dart` is the same
+  calculation as `packages/contracts/money.mjs`; both are tested with
+  `money-vectors.json`.
+- `lib/widgets/ops.dart` and the stock, work, bookings, refunds and reports
+  screens: Phase 3 ([guide](../../docs/restaurant-operations.md)).
+
+Not built: QR scan, push notifications, Telugu fonts.
 
 Tools called: `order_queue`, `order_accept` `{orderId}`, `order_reject`
 `{orderId, reason}`, `kot_list`, `order_kitchen_update`
@@ -75,7 +81,7 @@ npm run dev:core                 # repository root
 cd apps/android
 flutter pub get && flutter analyze && flutter test
 flutter run                      # emulator or connected phone
-CORE_URL=http://127.0.0.1:8787 flutter test test/core_flow_test.dart
+CORE_URL=http://127.0.0.1:8787 flutter test -j1 test/core_flow_test.dart test/operations_flow_test.dart
 ```
 
 The emulator reaches Core at `http://10.0.2.2:8787` (the default). On a phone

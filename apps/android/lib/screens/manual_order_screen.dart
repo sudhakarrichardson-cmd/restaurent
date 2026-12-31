@@ -354,6 +354,7 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
         if (_isOwner && _branches.isNotEmpty) ...[
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: _branches.any((b) => b.id == _branchId)
                 ? _branchId
                 : _branches.first.id,
@@ -414,6 +415,7 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
         ],
         const SizedBox(height: 12),
         DropdownButtonFormField<String?>(
+          isExpanded: true,
           initialValue: _slotId,
           decoration: const InputDecoration(labelText: 'When'),
           items: [
@@ -492,6 +494,7 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
           ]),
           if (line.qty > 0 && item.variants.isNotEmpty)
             DropdownButtonFormField<String?>(
+              isExpanded: true,
               initialValue: line.variantId,
               decoration: const InputDecoration(labelText: 'Variant'),
               items: [
