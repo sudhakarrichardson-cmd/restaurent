@@ -396,9 +396,10 @@ class RestaurantApi {
         if (note != null && note.isNotEmpty) 'note': note,
       }));
 
-  /// date: YYYY-MM-DD (backend field is `date`)
-  Future<DailySales> dailySales(String date) async =>
-      DailySales.fromJson(await tool('daily_sales', {'date': date}));
+  /// Today's sales. The server picks the day in the restaurant's time zone;
+  /// the phone's own date can be another one.
+  Future<DailySales> dailySales() async =>
+      DailySales.fromJson(await tool('daily_sales', {}));
 
   List<Json> _orders(Json data) {
     final list = data['orders'];

@@ -530,7 +530,7 @@ class PhoneFlow {
     await part('owner-sales', () async {
       await be(owner);
       await see('Gross sales');
-      final sales = await app.api.dailySales(_day());
+      final sales = await app.api.dailySales();
       expect(sales.grossPaise, greaterThan(0));
       expect(sales.ordersInState('delivered'), 1);
       expect(sales.collectedByMethod('cash'), greaterThan(0));
@@ -745,11 +745,5 @@ class PhoneFlow {
     await pause();
     _http.close();
     if (failed.isNotEmpty) fail('${failed.length} failed:\n${failed.join('\n')}');
-  }
-
-  String _day() {
-    String two(int n) => n.toString().padLeft(2, '0');
-    final d = DateTime.now();
-    return '${d.year}-${two(d.month)}-${two(d.day)}';
   }
 }

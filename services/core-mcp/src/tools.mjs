@@ -2070,6 +2070,10 @@ const listField = (key, itemOk, { min = 0, max = 200 } = {}) => ({
   key,
   ok: (v) => Array.isArray(v) && v.length >= min && v.length <= max && v.every(itemOk),
 });
+// null removes the setting.
+const orNull = (key, ok) => ({ key, ok: (v) => v === null || (typeof v === "string" && ok(v)) });
+const textField = (key, max) => orNull(key, (v) => v.trim() !== "" && v.length <= max);
+const isWebUrl = (v) => v.length <= 500 && URL.canParse(v) && new URL(v).protocol === "https:";
 // Everything the owner can change here, and where it lives in
 // public_config. Anything else is refused, so a typo cannot be saved.
 const CONFIG_FIELDS = {
@@ -2081,6 +2085,17 @@ const CONFIG_FIELDS = {
   prepMinutes: minutesField("prep_minutes", 1440),
   scheduledReleaseLeadMinutes: minutesField("scheduled_release_lead_minutes", 1440),
   enforceSessionHours: boolField("enforce_session_hours"),
+  phone: orNull("phone", (v) => /^\+[1-9][0-9]{7,14}$/.test(v)),
+};
+// Words and pictures of the public website (apps/web/site.mjs). A picture is
+// an https address or a file served by the web shop itself.
+const WEBSITE_FIELDS = {
+  tagline: textField("tagline", 120), taglineTe: textField("tagline_te", 120),
+  story: textField("story", 3000), storyTe: textField("story_te", 3000),
+  address: textField("address", 300), addressTe: textField("address_te", 300),
+  mapUrl: orNull("map_url", (v) => isWebUrl(v)),
+  heroPhotoUrl: orNull("hero_photo_url", (v) => isWebUrl(v) || /^\/photos\/[\w.-]+$/.test(v)),
+  storyPhotoUrl: orNull("story_photo_url", (v) => isWebUrl(v) || /^\/photos\/[\w.-]+$/.test(v)),
 };
 const DELIVERY_FIELDS = {
   flatChargePaise: paiseField("flat_charge_paise"),
@@ -2092,7 +2107,7 @@ const DELIVERY_FIELDS = {
 const GST_FIELDS = { enabled: boolField("enabled") };
 // Modules that exist today. PA Connector is plan-gated and set up by us.
 const MODULE_FIELDS = Object.fromEntries(
-  ["web_ordering", "manual_orders", "scheduled_orders"].map((m) => [m, boolField(m)]));
+  ["web_ordering", "manual_orders", "scheduled_orders", "website"].map((m) => [m, boolField(m)]));
 
 function pickConfig(fields, input, label) {
   const out = {};
@@ -2114,12 +2129,13 @@ async function compositionBranch(q, actor) {
 
 export async function configUpdate(db, actor, input = {}) {
   requireRole(actor, ["owner"], "config_update");
-  const { modules, delivery, gst, ...rest } = assertPlainObject(input.changes, "changes");
+  const { modules, delivery, gst, website, ...rest } = assertPlainObject(input.changes, "changes");
   const patch = pickConfig(CONFIG_FIELDS, rest, "changes");
   const nested = {
     ...(modules === undefined ? {} : { modules: pickConfig(MODULE_FIELDS, modules, "modules") }),
     ...(delivery === undefined ? {} : { delivery: pickConfig(DELIVERY_FIELDS, delivery, "delivery") }),
     ...(gst === undefined ? {} : { gst: pickConfig(GST_FIELDS, gst, "gst") }),
+    ...(website === undefined ? {} : { website: pickConfig(WEBSITE_FIELDS, website, "website") }),
   };
   if (!Object.keys(patch).length && !Object.values(nested).some((v) => Object.keys(v).length)) {
     throw validationError("changes is empty");
