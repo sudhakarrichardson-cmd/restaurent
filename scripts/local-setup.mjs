@@ -1,7 +1,9 @@
 // First setup on your own computer (npm run local:setup), Windows included.
 // Guide: docs/local-setup-windows.md.
 //
-// Needs a local Supabase running (`npx supabase start`). Writes .env with new
+// Needs the restaurant's own local Supabase running (`npx supabase start`) on
+// ports 5532x: Supabase's usual 5432x often belong to another project on the
+// same computer, whose database this refuses to touch. Writes .env with new
 // secrets if there is none, creates the restaurant's schemas, and adds the
 // fictional demo restaurant. Safe to run again. `-- --reset` replaces the
 // demo restaurant with a fresh one.
@@ -12,16 +14,19 @@ import { fileURLToPath } from "node:url";
 import { createDb } from "../services/core-mcp/src/db.mjs";
 import { seedDemo } from "../services/core-mcp/src/seed.mjs";
 import { restaurantFiles, saveRestaurant } from "./restaurants.mjs";
-import { setupDatabase } from "./setup-database.mjs";
+import { refuseOtherProject, setupDatabase } from "./setup-database.mjs";
 
 const envFile = fileURLToPath(new URL("../.env", import.meta.url));
+
+// Only for a new .env file. The automatic checks use a throwaway database on 54322.
+const dbPort = Number(process.env.LOCAL_DB_PORT || 55322);
 
 function newEnv() {
   const password = randomBytes(24).toString("hex");
   return `# This computer only. Never copy it to a server or into chat.
-MIGRATION_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:54322/postgres
+MIGRATION_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:${dbPort}/postgres
 CORE_APP_DB_PASSWORD=${password}
-CORE_APP_DATABASE_URL=postgres://restaurent_core:${password}@127.0.0.1:54322/postgres
+CORE_APP_DATABASE_URL=postgres://restaurent_core:${password}@127.0.0.1:${dbPort}/postgres
 CORE_TOKEN_SECRET=${randomBytes(32).toString("hex")}
 ACTIVATION_CODE_PEPPER=${randomBytes(32).toString("hex")}
 
@@ -50,6 +55,9 @@ try {
     throw new Error("MIGRATION_DATABASE_URL in .env must point to this computer (127.0.0.1)");
   }
   process.env.ALLOW_DEV_AUTH = "1"; // demo data is allowed: this computer only
+
+  const target = await createDb({ databaseUrl: adminUrl });
+  try { await refuseOtherProject(target); } finally { await target.close(); }
 
   const { created, applied } = await setupDatabase({
     adminUrl, password: process.env.CORE_APP_DB_PASSWORD });
