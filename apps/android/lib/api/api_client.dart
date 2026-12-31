@@ -25,7 +25,7 @@ class ApiException implements Exception {
   String toString() => message.isEmpty ? code : '$code: $message';
 }
 
-/// Mutable connection settings (in-memory; see README persistence note).
+/// Mutable connection settings; AppSession saves them encrypted.
 class ApiSettings {
   ApiSettings({
     this.baseUrl = defaultBaseUrl,
@@ -56,27 +56,31 @@ String newUuid() {
       '${h(8)}${h(9)}-${h(10)}${h(11)}${h(12)}${h(13)}${h(14)}${h(15)}';
 }
 
-/// Stable-for-this-run installation id sent on activation redeem; the
-/// backend binds the code reservation + device credential to it. No
-/// persistence plugin in this slice, so it is regenerated on app restart
-/// (documented in README; secure storage lands at packaging).
+/// Installation id sent on activation redeem; the backend binds the code
+/// reservation + device credential to it. AppSession saves it, so it stays
+/// the same until the app is reinstalled.
 String newDeviceInstallationId() => 'android-${newUuid()}';
 
 class RestaurantApi {
   RestaurantApi(this.settings)
       : deviceInstallationId = newDeviceInstallationId();
   final ApiSettings settings;
-  final String deviceInstallationId;
+  String deviceInstallationId;
   String? token;
+
+  /// Called when the server refuses the current token (expired after 12
+  /// hours, or the owner suspended this person).
+  void Function(String message)? onSignedOut;
 
   Future<Json> _post(String path, Json body, {bool auth = true}) async {
     final uri = Uri.parse('${settings.normalizedBase}$path');
+    final sentToken = auth ? token : null;
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
     try {
       final req = await client.postUrl(uri).timeout(const Duration(seconds: 15));
       req.headers.contentType = ContentType.json;
-      if (auth && token != null && token!.isNotEmpty) {
-        req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      if (sentToken != null && sentToken.isNotEmpty) {
+        req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $sentToken');
       }
       req.write(jsonEncode(body));
       final res = await req.close().timeout(const Duration(seconds: 20));
@@ -95,12 +99,22 @@ class RestaurantApi {
         return data is Map ? data.cast<String, dynamic>() : <String, dynamic>{};
       }
       final err = (envelope['error'] as Map?)?.cast<String, dynamic>() ?? const {};
-      throw ApiException(
+      final failure = ApiException(
         err['code']?.toString() ?? 'HTTP_${res.statusCode}',
         err['message']?.toString() ?? 'Request failed (HTTP ${res.statusCode})',
         statusCode: res.statusCode,
       );
+      // Ignore a late answer to an old token after a new login.
+      if (failure.code == 'UNAUTHENTICATED' &&
+          sentToken != null && sentToken == token) {
+        onSignedOut?.call(failure.message);
+      }
+      throw failure;
     } on SocketException catch (e) {
+      if (settings.normalizedBase.startsWith('https:')) {
+        throw ApiException('NETWORK',
+            'No connection to the server. Check the internet on this phone.');
+      }
       throw ApiException('NETWORK',
           'Cannot reach ${settings.normalizedBase} (${e.message}). '
           'Emulator default is 10.0.2.2; on a phone use the PC LAN IP in Settings.');
@@ -126,10 +140,17 @@ class RestaurantApi {
   Future<OtpRequestResult> requestOtp({
     required String phone,
     required String tenantSlug,
+    String email = '',
+    String purpose = 'login',
   }) async =>
       OtpRequestResult.fromJson(await _post(
         '/api/auth/otp/request',
-        {'phone': phone, 'tenantSlug': tenantSlug},
+        {
+          'phone': phone,
+          'tenantSlug': tenantSlug,
+          'purpose': purpose,
+          if (email.isNotEmpty) 'email': email,
+        },
         auth: false,
       ));
 
@@ -234,12 +255,65 @@ class RestaurantApi {
     });
   }
 
+  Future<void> orderAssignDelivery(String orderId, String membershipId) =>
+      tool('order_assign_delivery',
+          {'orderId': orderId, 'deliveryMembershipId': membershipId});
+
+  Future<void> orderCancel(String orderId, String reason) => tool(
+      'order_cancel_request', {'orderId': orderId, 'reason': reason});
+
+  /// method: cash | upi. The server refuses more than is still due.
+  Future<void> paymentRecord(String orderId, int amountPaise, String method) =>
+      tool('payment_record', {
+        'orderId': orderId,
+        'amountPaise': amountPaise,
+        'method': method,
+      });
+
+  // ---- Staff, settings, audit ---------------------------------------------
+  Future<List<StaffMember>> deliveryStaff() async =>
+      parseStaff(await tool('delivery_staff_list'));
+
+  Future<List<StaffMember>> staffList() async =>
+      parseStaff(await tool('staff_list'));
+
+  Future<void> staffUpdate(String membershipId,
+          {String? status, String? displayName, String? email}) =>
+      tool('staff_update', {
+        'membershipId': membershipId,
+        if (status != null) 'status': status,
+        if (displayName != null) 'displayName': displayName,
+        if (email != null) 'email': email,
+      });
+
+  Future<StaffInvite> staffInvite(String phone, String role) async =>
+      StaffInvite.fromJson(
+          await tool('create_staff_invite', {'phone': phone, 'role': role}));
+
+  /// Owner only. [version] is the configVersion these changes were made
+  /// against; the server refuses if someone else saved in between.
+  Future<void> configUpdate(int version, Json changes) => tool(
+      'config_update', {'expectedVersion': version, 'changes': changes});
+
+  Future<List<BranchTax>> branchTaxList() async =>
+      parseBranchTax(await tool('branch_tax_list'));
+
+  Future<void> branchTaxSet(Json profile) => tool('branch_tax_set', profile);
+
+  Future<AuditPage> auditList({String? cursor}) async =>
+      AuditPage.fromJson(await tool('audit_list', {
+        'limit': 50,
+        if (cursor != null) 'cursor': cursor,
+      }));
+
   Future<List<MenuItem>> menuItems() async =>
       MenuItem.parseBrowse(await tool('menu_browse'));
 
-  Future<void> menuItemUpdatePrice(String itemId, int pricePaise) async {
+  Future<void> menuItemUpdatePrice(String itemId, int pricePaise,
+      {String? variantId}) async {
     await tool('menu_item_update', {
       'itemId': itemId,
+      if (variantId != null) 'variantId': variantId,
       'pricePaise': pricePaise,
     });
   }

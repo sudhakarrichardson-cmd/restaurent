@@ -11,7 +11,9 @@ class KotDocument {
     required this.items,
     this.tenantName = '',
     this.placedAtLabel = '',
+    this.note,
   });
+  final String? note;
   final String orderNumber, orderType, tenantName, placedAtLabel;
   final List<KotItem> items;
 
@@ -21,7 +23,10 @@ class KotDocument {
         orderType: o.orderType,
         items: o.items,
         tenantName: tenantName,
-        placedAtLabel: o.scheduledFor ?? o.createdAt ?? '',
+        placedAtLabel: o.scheduledFor != null
+            ? 'Scheduled ${formatWhen(o.scheduledFor)}'
+            : formatWhen(o.createdAt),
+        note: o.note,
       );
 
   List<ReceiptLine> receiptLines() {
@@ -38,8 +43,9 @@ class KotDocument {
     for (final item in items) {
       final variant =
           item.variantName == null ? '' : ' (${item.variantName})';
-      lines.add(ReceiptLine('${item.qty} x ${item.name}$variant',
-          bold: true, big: true));
+      for (final w in wrapText('${item.qty} x ${item.name}$variant', 24)) {
+        lines.add(ReceiptLine(w, bold: true, big: true));
+      }
       for (final addon in item.addons) {
         lines.add(ReceiptLine('    + $addon'));
       }
@@ -47,6 +53,13 @@ class KotDocument {
         for (final w in wrapText('    Note: ${item.note}')) {
           lines.add(ReceiptLine(w));
         }
+      }
+    }
+    if (note != null && note!.isNotEmpty) {
+      lines.add(const ReceiptLine(
+          '------------------------------------------------'));
+      for (final w in wrapText('NOTE: $note', 24)) {
+        lines.add(ReceiptLine(w, bold: true, big: true));
       }
     }
     lines.add(const ReceiptLine(
@@ -66,8 +79,9 @@ class KotDocument {
 
 class BillLineItem {
   const BillLineItem({required this.name, required this.qty,
-      required this.unitPricePaise, this.gstRateBp = 0});
+      required this.unitPricePaise, this.gstRateBp = 0, this.hsnSac});
   final String name;
+  final String? hsnSac;
   final int qty, unitPricePaise, gstRateBp;
   int get amountPaise => qty * unitPricePaise;
 }
@@ -81,6 +95,11 @@ class BillDocument {
     required this.items,
     required this.grandTotalPaise,
     this.invoiceNumber,
+    this.invoiceType,
+    this.sellerName,
+    this.sellerAddress,
+    this.customerName,
+    this.deliveryAddress,
     this.gstin,
     this.subtotalPaise,
     this.discountPaise = 0,
@@ -94,7 +113,13 @@ class BillDocument {
     this.dateLabel = '',
   });
   final String tenantName, orderNumber, paymentState, dateLabel;
-  final String? invoiceNumber, gstin;
+  final String? invoiceNumber, invoiceType, gstin, sellerName, sellerAddress;
+  final String? customerName, deliveryAddress;
+
+  /// Only a numbered invoice may carry the GST titles.
+  String get title => invoiceNumber == null
+      ? 'BILL'
+      : (invoiceType == 'bill_of_supply' ? 'BILL OF SUPPLY' : 'TAX INVOICE');
   final List<BillLineItem> items;
   final int grandTotalPaise, discountPaise, deliveryChargePaise;
   final int? subtotalPaise, taxablePaise, cgstPaise, sgstPaise, igstPaise;
@@ -107,7 +132,15 @@ class BillDocument {
   /// igst_total_paise, delivery.total_paise). GST lines come from that
   /// snapshot only; when it is absent they are omitted, never fabricated.
   factory BillDocument.fromQueueOrder(QueueOrder o,
-      {required String tenantName, String? gstin}) {
+      {required String tenantName}) {
+    final quote = o.quote ?? const <String, dynamic>{};
+    int? opt(String key) =>
+        quote[key] is num ? (quote[key] as num).round() : null;
+    // No tax charged (GST off, composition): show no GST rate either.
+    final taxed = (opt('cgst_total_paise') ?? 0) +
+            (opt('sgst_total_paise') ?? 0) +
+            (opt('igst_total_paise') ?? 0) >
+        0;
     final items = o.items
         .map((i) => BillLineItem(
               name: i.variantName == null
@@ -115,18 +148,22 @@ class BillDocument {
                   : '${i.name} (${i.variantName})',
               qty: i.qty,
               unitPricePaise: i.unitPricePaise,
-              gstRateBp: i.gstRateBp,
+              gstRateBp: taxed ? i.gstRateBp : 0,
+              hsnSac: i.hsnSac,
             ))
         .toList();
-    final quote = o.quote ?? const <String, dynamic>{};
-    int? opt(String key) =>
-        quote[key] is num ? (quote[key] as num).round() : null;
     final discount = quote['discount'];
     final delivery = quote['delivery'];
     return BillDocument(
       tenantName: tenantName,
       orderNumber: '${o.orderNumber}',
-      gstin: gstin,
+      gstin: o.invoice?.gstin,
+      invoiceNumber: o.invoice?.number,
+      invoiceType: o.invoice?.type,
+      sellerName: o.invoice?.sellerName,
+      sellerAddress: o.invoice?.sellerAddress,
+      customerName: o.customerName,
+      deliveryAddress: o.orderType == 'delivery' ? o.deliveryAddress : null,
       items: items,
       subtotalPaise: opt('subtotal_before_discount_paise'),
       discountPaise: discount is Map && discount['amount_paise'] is num
@@ -143,20 +180,33 @@ class BillDocument {
       grandTotalPaise: o.totalPaise,
       collectAmountPaise: o.collectAmountPaise,
       paymentState: o.paymentState,
-      dateLabel: o.createdAt ?? '',
+      dateLabel: formatWhen(o.invoice?.issuedAt ?? o.createdAt, year: true),
     );
   }
 
   List<ReceiptLine> receiptLines() {
     final lines = <ReceiptLine>[
       ReceiptLine(tenantName, align: ReceiptAlign.center, bold: true, big: true),
+      if (sellerName != null && sellerName != tenantName)
+        ReceiptLine(sellerName!, align: ReceiptAlign.center),
+      if (sellerAddress != null)
+        for (final w in wrapText(sellerAddress!))
+          ReceiptLine(w, align: ReceiptAlign.center),
       if (gstin != null && gstin!.isNotEmpty)
         ReceiptLine('GSTIN: $gstin', align: ReceiptAlign.center),
-      const ReceiptLine('TAX INVOICE / BILL', align: ReceiptAlign.center),
+      ReceiptLine(title, align: ReceiptAlign.center, bold: true),
+      if (invoiceType == 'bill_of_supply')
+        for (final w in wrapText('Composition taxable person, '
+            'not eligible to collect tax on supplies'))
+          ReceiptLine(w, align: ReceiptAlign.center),
       ReceiptLine('Order: $orderNumber'),
       if (invoiceNumber != null && invoiceNumber!.isNotEmpty)
         ReceiptLine('Invoice: $invoiceNumber'),
       if (dateLabel.isNotEmpty) ReceiptLine('Date: $dateLabel'),
+      if (customerName != null) ReceiptLine('Customer: $customerName'),
+      if (deliveryAddress != null)
+        for (final w in wrapText('Deliver to: $deliveryAddress'))
+          ReceiptLine(w),
       const ReceiptLine('------------------------------------------------'),
     ];
     if (items.isEmpty) {
@@ -167,6 +217,7 @@ class BillDocument {
           '${item.qty} x ${item.name}', formatPaise(item.amountPaise))));
       lines.add(ReceiptLine(
           '    @ ${formatPaise(item.unitPricePaise)}'
+          '${item.hsnSac != null ? '  SAC ${item.hsnSac}' : ''}'
           '${item.gstRateBp > 0 ? '  GST ${(item.gstRateBp / 100).toStringAsFixed(item.gstRateBp % 100 == 0 ? 0 : 2)}%' : ''}'));
     }
     lines.add(const ReceiptLine(
@@ -193,7 +244,8 @@ class BillDocument {
       lines.add(ReceiptLine(
           twoCol('Delivery charge', formatPaise(deliveryChargePaise))));
     }
-    lines.add(ReceiptLine(twoCol('GRAND TOTAL', formatPaise(grandTotalPaise)),
+    // Double width leaves 24 characters on 80mm paper.
+    lines.add(ReceiptLine(twoCol('TOTAL', formatPaise(grandTotalPaise), 24),
         bold: true, big: true));
     if (collectAmountPaise != null && collectAmountPaise! > 0) {
       lines.add(ReceiptLine(

@@ -101,7 +101,7 @@ test("owner phone delivery: bill == quote, accepted at entry + KOT immediately, 
   assert.equal(/bought|margin|supplier/i.test(JSON.stringify(res.body)), false);
 
   const auditRows = await db.query(
-    "SELECT actor_role, actor_id, detail FROM public.audit_log WHERE entity_id = $1 AND action = 'order.place'",
+    "SELECT actor_role, actor_id, detail FROM restaurent.audit_log WHERE entity_id = $1 AND action = 'order.place'",
     [d.orderId]);
   assert.equal(auditRows[0].actor_role, "owner");
   assert.equal(auditRows[0].detail.source, "manual_phone");
@@ -114,7 +114,7 @@ test("owner phone delivery: bill == quote, accepted at entry + KOT immediately, 
 
   const orderRows = await db.query(
     `SELECT source, entry_surface, created_by, creator_role, accepted_by,
-            accepted_at FROM public.orders WHERE id = $1`, [d.orderId]);
+            accepted_at FROM restaurent.orders WHERE id = $1`, [d.orderId]);
   assert.equal(orderRows[0].source, "manual_phone");
   assert.equal(orderRows[0].entry_surface, "web_console");
   assert.equal(orderRows[0].created_by, d.createdBy);
@@ -123,7 +123,7 @@ test("owner phone delivery: bill == quote, accepted at entry + KOT immediately, 
   assert.ok(orderRows[0].accepted_at);
   const history = await db.query(
     `SELECT state, source, entry_surface, created_by, creator_role,
-            accepted_by FROM public.order_status_history
+            accepted_by FROM restaurent.order_status_history
       WHERE order_id = $1 ORDER BY created_at`, [d.orderId]);
   assert.equal(history.length, 1);
   assert.equal(history[0].state, "accepted");
@@ -174,11 +174,11 @@ test("cashier anonymous walk-in takeaway (no name/phone) + UPI collected; duplic
     first.body.data.payment.paymentId);
 
   const orders = await db.query(
-    "SELECT count(*)::int AS n FROM public.orders WHERE idempotency_key = $1",
+    "SELECT count(*)::int AS n FROM restaurent.orders WHERE idempotency_key = $1",
     [body.idempotencyKey]);
   assert.equal(orders[0].n, 1);
   const payments = await db.query(
-    "SELECT count(*)::int AS n, min(method) AS method FROM public.payment WHERE order_id = $1",
+    "SELECT count(*)::int AS n, min(method) AS method FROM restaurent.payment WHERE order_id = $1",
     [first.body.data.orderId]);
   assert.equal(payments[0].n, 1);
   assert.equal(payments[0].method, "upi");
@@ -188,7 +188,7 @@ test("manager scheduled manual order = scheduled (accepted in advance); full slo
   const slotId = randomUUID();
   const starts = new Date(Date.now() + 3 * 60 * 60_000);
   await db.withAdmin((q) => q(
-    `INSERT INTO public.slot (id, tenant_id, branch_id, starts_at, ends_at, capacity, cutoff_minutes)
+    `INSERT INTO restaurent.slot (id, tenant_id, branch_id, starts_at, ends_at, capacity, cutoff_minutes)
      VALUES ($1,$2,$3,$4,$5,1,30)`,
     [slotId, seed.tenantId, seed.branchId, starts.toISOString(),
      new Date(starts.getTime() + 30 * 60_000).toISOString()]));
@@ -230,7 +230,7 @@ test("returning customer by phone is reused, not duplicated; _manual spoof via o
     }), tokens.cashier);
   assert.equal(again.status, 200, JSON.stringify(again.body));
   const customers = await db.query(
-    "SELECT count(*)::int AS n FROM public.customer WHERE tenant_id = $1 AND phone_e164 = '+919000000071'",
+    "SELECT count(*)::int AS n FROM restaurent.customer WHERE tenant_id = $1 AND phone_e164 = '+919000000071'",
     [seed.tenantId]);
   assert.equal(customers[0].n, 1);
 
@@ -267,8 +267,8 @@ test("collected payment atomic: over-total failure leaves nothing, retry records
   assert.equal(failed.status, 400, JSON.stringify(failed.body));
   assert.equal(failed.body.error.code, "VALIDATION_ERROR");
   for (const [sql, params] of [
-    ["SELECT count(*)::int AS n FROM public.orders WHERE idempotency_key = $1", [key]],
-    ["SELECT count(*)::int AS n FROM public.idempotency_record WHERE idempotency_key = $1", [key]],
+    ["SELECT count(*)::int AS n FROM restaurent.orders WHERE idempotency_key = $1", [key]],
+    ["SELECT count(*)::int AS n FROM restaurent.idempotency_record WHERE idempotency_key = $1", [key]],
   ]) {
     assert.equal((await db.query(sql, params))[0].n, 0, sql);
   }
@@ -285,7 +285,7 @@ test("collected payment atomic: over-total failure leaves nothing, retry records
   assert.equal(replay.body.data.payment.paymentId,
     retried.body.data.payment.paymentId);
   const payments = await db.query(
-    "SELECT count(*)::int AS n FROM public.payment WHERE order_id = $1",
+    "SELECT count(*)::int AS n FROM restaurent.payment WHERE order_id = $1",
     [retried.body.data.orderId]);
   assert.equal(payments[0].n, 1);
   // Same key, different collected amount -> conflict (hash covers it).
@@ -293,7 +293,7 @@ test("collected payment atomic: over-total failure leaves nothing, retry records
   assert.equal(conflict.status, 409);
   assert.equal(conflict.body.error.code, "IDEMPOTENCY_CONFLICT");
   const orders = await db.query(
-    "SELECT count(*)::int AS n FROM public.orders WHERE idempotency_key = $1",
+    "SELECT count(*)::int AS n FROM restaurent.orders WHERE idempotency_key = $1",
     [key]);
   assert.equal(orders[0].n, 1);
 });
@@ -323,7 +323,7 @@ test("capture rules: phone takeaway + delivery need name/phone; walk-in takeaway
 test("owner branch choice; manager/cashier bound to assigned branch", async () => {
   const branch2 = randomUUID();
   await db.withAdmin((q) => q(
-    "INSERT INTO public.branch (id, tenant_id, name) VALUES ($1,$2,'Second Branch')",
+    "INSERT INTO restaurent.branch (id, tenant_id, name) VALUES ($1,$2,'Second Branch')",
     [branch2, seed.tenantId]));
   const dosa = await menuItem("Masala Dosa");
   const body = () => manualBody([{ itemId: dosa.id, qty: 1 }], {
@@ -334,7 +334,7 @@ test("owner branch choice; manager/cashier bound to assigned branch", async () =
   assert.equal(ownerOrder.status, 200, JSON.stringify(ownerOrder.body));
   assert.equal(ownerOrder.body.data.branchId, branch2);
   const rows = await db.query(
-    "SELECT branch_id, source, created_by FROM public.orders WHERE id = $1",
+    "SELECT branch_id, source, created_by FROM restaurent.orders WHERE id = $1",
     [ownerOrder.body.data.orderId]);
   assert.equal(rows[0].branch_id, branch2);
   for (const role of ["manager", "cashier"]) {

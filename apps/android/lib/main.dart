@@ -1,7 +1,5 @@
 // PlotFarms-Restaurent owner/staff Android app (working name).
-// UNCOMPILED on the build VM (no Flutter/Dart SDK there) — first compile
-// happens on the owner machine: flutter pub get / analyze / test / run
-// (see README). Structure: theme/ api/ state/ screens/ widgets/ printer/.
+// Structure: theme/ api/ state/ platform/ screens/ widgets/ printer/.
 import 'package:flutter/material.dart';
 
 import 'screens/activation_screen.dart';
@@ -9,7 +7,12 @@ import 'screens/role_home.dart';
 import 'state/app_session.dart';
 import 'theme/ruchi_theme.dart';
 
-void main() => runApp(RestaurentApp(session: AppSession()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final session = AppSession();
+  await session.restore();
+  runApp(RestaurentApp(session: session));
+}
 
 class RestaurentApp extends StatelessWidget {
   const RestaurentApp({super.key, required this.session});
@@ -23,6 +26,8 @@ class RestaurentApp extends StatelessWidget {
         final seed = parseHexColor(session.primaryColorHex) ??
             RuchiTokens.primary;
         return MaterialApp(
+          // Logging in or out closes every open page of the other side.
+          key: ValueKey(session.isLoggedIn),
           title: 'PlotFarms-Restaurent',
           debugShowCheckedModeBanner: false,
           theme: ruchiLightTheme(seed: seed),

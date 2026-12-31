@@ -95,7 +95,7 @@ void main() {
       expect(text, contains('CGST'));
       expect(text, contains('SGST'));
       expect(text, contains('Rs.6.00'));
-      expect(text, contains('GRAND TOTAL'));
+      expect(text, contains('TOTAL'));
       expect(text, contains('Rs.252.00'));
       expect(text, contains('Powered by PlotFarms.com'));
       expect(text, contains('GSTIN: 37ABCDE1234F1Z5'));
@@ -169,8 +169,65 @@ void main() {
       expect(text, contains('2 x Masala Dosa'));
       expect(text, contains('CGST'));
       expect(text, contains('Rs.6.00'));
-      expect(text, contains('GRAND TOTAL'));
+      expect(text, contains('TOTAL'));
       expect(text, contains('Rs.252.00'));
+    });
+  });
+
+  group('GST invoice on the bill', () {
+    Json order(Map<String, Object?>? invoice) => {
+          'orderId': 'o1', 'orderNumber': 7, 'state': 'accepted',
+          'paymentState': 'unpaid', 'orderType': 'delivery', 'channel': 'web',
+          'totalPaise': 1234567, 'collectAmountPaise': 1234567,
+          'customerName': 'Ravi', 'deliveryAddress': '12 Demo Street, Kavali',
+          'items': [
+            {'name': 'Idli', 'qty': 1, 'unitPricePaise': 1234567,
+              'gstRateBp': 500, 'hsnSac': '996331'}
+          ],
+          'invoice': invoice,
+        };
+    String bill(Map<String, Object?>? invoice) => BillDocument.fromQueueOrder(
+            QueueOrder.fromJson(order(invoice)), tenantName: 'Demo').toText();
+    const seller = {'legalName': 'Demo Foods', 'address': 'Kavali',
+      'gstin': '37ABCDE1234F1Z5'};
+
+    test('numbered invoice carries seller, GSTIN, number and SAC', () {
+      final text = bill({'number': 'DEM/26-27/000001', 'type': 'tax_invoice',
+        'issuedAt': '2026-12-30T05:00:00Z', 'seller': seller});
+      for (final part in ['TAX INVOICE', '30 Dec 2026', 'Demo Foods', 'GSTIN: 37ABCDE1234F1Z5',
+          'DEM/26-27/000001', 'SAC 996331', 'Ravi', '12 Demo Street']) {
+        expect(text, contains(part));
+      }
+    });
+    test('no invoice number: plain bill, never a tax invoice', () {
+      expect(bill(null), isNot(contains('INVOICE')));
+      expect(bill(null), contains('BILL'));
+    });
+    test('composition: bill of supply with the required wording', () {
+      final text = bill({'number': 'DEM/26-27/000001', 'type': 'bill_of_supply',
+        'issuedAt': '2026-12-30T05:00:00Z', 'seller': seller});
+      expect(text, contains('BILL OF SUPPLY'));
+      expect(text, isNot(contains('GST 5%')));
+      expect(text, contains('not eligible to'));
+    });
+    test('double-width lines fit 24 characters, all others 48', () {
+      final o = QueueOrder.fromJson(order(null));
+      final kot = KotDocument.fromKotOrder(KotOrder.fromJson(const {
+        'orderId': 'o1', 'orderNumber': 7, 'state': 'accepted',
+        'orderType': 'delivery', 'note': 'No onion at all please, allergy',
+        'items': [
+          {'name': 'Special Hyderabadi Chicken Dum Biryani', 'qty': 2,
+            'variantName': 'Family pack', 'addons': <Object>[]}
+        ],
+      }));
+      final lines = [
+        ...BillDocument.fromQueueOrder(o, tenantName: 'Demo').receiptLines(),
+        ...kot.receiptLines(),
+      ];
+      for (final l in lines) {
+        expect(l.text.length, lessThanOrEqualTo(l.big ? 24 : 48), reason: l.text);
+      }
+      expect(kot.toText(), contains('NOTE: No onion'));
     });
   });
 

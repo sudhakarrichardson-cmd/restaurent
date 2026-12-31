@@ -179,11 +179,14 @@
     <form id="otpRequestForm">
       <label><span data-i18n="phone">Phone</span>
         <input name="phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="98XXXXXXXX"></label>
+      <label id="otpEmailRow" hidden><span data-i18n="email">Email for the login code</span>
+        <input name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" disabled></label>
       <button type="submit" class="btn btn-primary btn-block" data-i18n="sendOtp">Send OTP</button>
     </form>
     <form id="otpVerifyForm" hidden>
       <label><span data-i18n="enterOtp">Enter OTP</span>
         <input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="8"></label>
+      <p id="otpSentNote" class="muted" hidden></p>
       <p id="devOtpNote" class="dev-note" hidden></p>
       <button type="submit" class="btn btn-primary btn-block" data-i18n="verify">Verify &amp; login</button>
       <button type="button" id="otpBack" class="link-btn" data-i18n="changePhone">Change phone number</button>

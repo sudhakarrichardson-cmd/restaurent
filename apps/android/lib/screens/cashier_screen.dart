@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../api/models.dart';
+import '../platform/device.dart';
+import '../printer/printer_transport.dart';
 import '../printer/receipts.dart';
 import '../state/app_session.dart';
 import '../theme/ruchi_theme.dart';
 import '../widgets/common.dart';
+import 'order_actions.dart';
 
-/// Cashier queue: accept / reject new orders, print bill.
+/// Every live order, new ones first, with the next step as the main button.
 class CashierScreen extends StatefulWidget {
   const CashierScreen({super.key, required this.session});
   final AppSession session;
@@ -15,157 +18,280 @@ class CashierScreen extends StatefulWidget {
 }
 
 class _CashierScreenState extends State<CashierScreen> {
-  late Future<List<QueueOrder>> _future;
+  final _view = GlobalKey<LiveViewState<List<QueueOrder>>>();
+  final Set<String> _busy = {};
+  Set<String>? _knownNew;
 
-  @override
-  void initState() {
-    super.initState();
-    _future = _load();
-  }
+  static const _states = [
+    'placed', 'scheduled_pending_acceptance', 'accepted', 'preparing', 'ready',
+    'delivery_failed', 'returned', 'out_for_delivery', 'scheduled',
+  ];
 
-  Future<List<QueueOrder>> _load() => widget.session.api.orderQueue(states: [
-        'placed',
-        'scheduled_pending_acceptance',
-        'accepted',
-        'preparing',
-        'ready',
-      ]);
-
-  Future<void> _refresh() async {
-    setState(() => _future = _load());
-    await _future.catchError((_) => <QueueOrder>[]);
-  }
-
-  Future<void> _act(Future<void> Function() action, String done) async {
-    try {
-      await action();
-      if (mounted) showInfo(context, done);
-      await _refresh();
-    } catch (e) {
-      if (mounted) showError(context, e);
-    }
-  }
-
-  Future<void> _reject(QueueOrder order) async {
-    final controller = TextEditingController();
-    final reason = await showDialog<String>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text('Reject order ${order.orderNumber}?'),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(
-              labelText: 'Reason (customer sees this)'),
-          autofocus: true,
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(c),
-              child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, controller.text.trim()),
-            child: const Text('Reject order'),
-          ),
-        ],
-      ),
-    );
-    if (reason == null) return;
-    if (reason.isEmpty) {
-      if (mounted) showInfo(context, 'Reason is required to reject.');
-      return;
-    }
-    await _act(() => widget.session.api.orderReject(order.orderId, reason),
-        'Order ${order.orderNumber} rejected.');
-  }
-
-  Future<void> _printBill(QueueOrder order) async {
-    final bill = BillDocument.fromQueueOrder(order,
-        tenantName: widget.session.tenantName);
-    await printOrPreview(context,
-        session: widget.session,
-        title: 'Bill ${order.orderNumber}',
-        previewText: bill.toText(),
-        bytes: bill.toBytes());
+  Future<List<QueueOrder>> _load() async {
+    final orders = await widget.session.api.orderQueue(states: _states);
+    int rank(QueueOrder o) => _isNew(o)
+        ? 0
+        : const {'out_for_delivery': 2, 'scheduled': 3}[o.state] ?? 1;
+    // The server sends oldest first; keep that order inside each group.
+    return [
+      for (var r = 0; r < 4; r++) ...orders.where((o) => rank(o) == r),
+    ];
   }
 
   bool _isNew(QueueOrder o) =>
       o.state == 'placed' || o.state == 'scheduled_pending_acceptance';
 
+  void _onData(List<QueueOrder> orders) {
+    final fresh = {for (final o in orders.where(_isNew)) o.orderId};
+    if (_knownNew != null && fresh.difference(_knownNew!).isNotEmpty) {
+      Device.chime();
+    }
+    _knownNew = fresh;
+  }
+
+  Future<void> _run(QueueOrder o, OrderAction action) async {
+    if (!_busy.add(o.orderId)) return;
+    setState(() {});
+    try {
+      final done = await _perform(o, action);
+      if (done != null && mounted) showInfo(context, done);
+      if (action != OrderAction.printBill && action != OrderAction.printKot) {
+        // Refresh also when backed out half way (paid but not handed over).
+        await _view.currentState?.refresh();
+        await widget.session.kotPrinter.poll();
+      }
+    } catch (e) {
+      if (mounted) showError(context, e);
+      await _view.currentState?.refresh();
+    } finally {
+      _busy.remove(o.orderId);
+      if (mounted) setState(() {});
+    }
+  }
+
+  /// Returns the message to show, or null when the person backed out.
+  Future<String?> _perform(QueueOrder o, OrderAction action) async {
+    final api = widget.session.api;
+    final id = o.orderId, n = 'Order ${o.orderNumber}';
+    switch (action) {
+      case OrderAction.accept:
+        await api.orderAccept(id);
+        return '$n accepted.';
+      case OrderAction.sendToKitchen:
+        await api.orderAccept(id);
+        return '$n sent to the kitchen.';
+      case OrderAction.reject:
+        final reason = await askText(context,
+            title: 'Reject $n?',
+            label: 'Reason (customer sees this)',
+            confirm: 'Reject order');
+        if (reason == null) return null;
+        await api.orderReject(id, reason);
+        return '$n rejected.';
+      case OrderAction.cancel:
+        final reason = await askText(context,
+            title: 'Cancel $n?', label: 'Reason', confirm: 'Cancel order');
+        if (reason == null) return null;
+        await api.orderCancel(id, reason);
+        return '$n cancelled.';
+      case OrderAction.startPreparing:
+        await api.orderKitchenUpdate(id, 'preparing');
+        return '$n is being prepared.';
+      case OrderAction.markReady:
+        await api.orderKitchenUpdate(id, 'ready');
+        return '$n is ready.';
+      case OrderAction.assignDelivery:
+        return _assign(o);
+      case OrderAction.outForDelivery:
+        await api.orderDeliveryUpdate(id, 'out_for_delivery');
+        return '$n is out for delivery.';
+      case OrderAction.deliveryFailed:
+        final reason = await askText(context,
+            title: '$n not delivered',
+            label: 'Reason',
+            hint: 'Customer not reachable',
+            confirm: 'Save');
+        if (reason == null) return null;
+        await api.orderDeliveryUpdate(id, 'delivery_failed', reason: reason);
+        return '$n marked as not delivered.';
+      case OrderAction.returned:
+        await api.orderDeliveryUpdate(id, 'returned');
+        return '$n is back at the restaurant.';
+      case OrderAction.recordPayment:
+        return await _collect(o) ? 'Payment recorded for $n.' : null;
+      case OrderAction.delivered || OrderAction.pickedUp:
+        if (o.collectAmountPaise > 0 && !await _collect(o)) return null;
+        final state =
+            action == OrderAction.delivered ? 'delivered' : 'picked_up';
+        await api.orderDeliveryUpdate(id, state);
+        return '$n ${action.label.toLowerCase()}.';
+      case OrderAction.printKot:
+        final kots = await api.kotList();
+        final kot = kots.where((k) => k.orderId == id).firstOrNull;
+        if (kot == null) throw PrinterUnavailable('$n is not in the kitchen.');
+        if (mounted) await printKot(context, widget.session, kot);
+        return null;
+      case OrderAction.printBill:
+        final bill = BillDocument.fromQueueOrder(o,
+            tenantName: widget.session.tenantName);
+        await printOrPreview(context,
+            session: widget.session,
+            title: 'Bill ${o.orderNumber}',
+            previewText: bill.toText(),
+            print: () => widget.session.printer.printBytes(bill.toBytes(),
+                address: widget.session.settings.printerAddress));
+        return null;
+    }
+  }
+
+  Future<bool> _collect(QueueOrder o) async {
+    final method = await askPaymentMethod(context, o.collectAmountPaise);
+    if (method == null) return false;
+    await widget.session.api
+        .paymentRecord(o.orderId, o.collectAmountPaise, method);
+    return true;
+  }
+
+  Future<String?> _assign(QueueOrder o) async {
+    final staff = (await widget.session.api.deliveryStaff())
+        .where((m) => m.branchId == null || m.branchId == o.branchId)
+        .toList();
+    if (!mounted) return null;
+    if (staff.isEmpty) {
+      return 'No delivery staff yet. The owner can invite them.';
+    }
+    final chosen = await showDialog<StaffMember>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: Text('Who takes order ${o.orderNumber}?'),
+        children: [
+          for (final m in staff)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(c, m),
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(m.label),
+                subtitle: m.displayName != null && m.phone != null
+                    ? Text(m.phone!)
+                    : null,
+                trailing: m.membershipId == o.assignedDeliveryId
+                    ? const Icon(Icons.check)
+                    : null,
+              ),
+            ),
+        ],
+      ),
+    );
+    if (chosen == null) return null;
+    await widget.session.api.orderAssignDelivery(o.orderId, chosen.membershipId);
+    return 'Order ${o.orderNumber} goes with ${chosen.label}.';
+  }
+
   @override
-  Widget build(BuildContext context) {
-    return AsyncList<QueueOrder>(
-      future: _future,
-      onRefresh: _refresh,
-      emptyMessage: 'No orders in queue.',
-      itemBuilder: (context, order) => Card(
-        margin: const EdgeInsets.only(bottom: 12),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
+  Widget build(BuildContext context) => LiveView<List<QueueOrder>>(
+        key: _view,
+        tick: widget.session.tick,
+        load: _load,
+        onData: _onData,
+        builder: (context, orders) =>
+            liveList(orders, _card, empty: 'No orders right now.'),
+      );
+
+  Widget _card(BuildContext context, QueueOrder order) {
+    final actions = orderActions(order, widget.session.role);
+    final busy = _busy.contains(order.orderId);
+    // Reject sits beside Accept; everything else secondary is in the menu.
+    final beside = actions.contains(OrderAction.reject);
+    final menu = actions.skip(beside ? 2 : 1).toList();
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Expanded(
+                child: Text('#${order.orderNumber}',
+                    style: const TextStyle(
+                        fontSize: 20, fontWeight: FontWeight.w700)),
+              ),
+              StatusChip(order.state),
+            ]),
+            const SizedBox(height: 6),
+            Text('${prettyState(order.orderType)} • '
+                '${prettyState(order.channel)} • ${formatWhen(order.createdAt)}'),
+            if (order.scheduledFor != null)
+              Text('For ${formatWhen(order.scheduledFor)}',
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+            for (final item in order.items)
+              Text('${item.qty} × ${item.name}'
+                  '${item.variantName != null ? ' (${item.variantName})' : ''}'
+                  '${item.addonNames.isNotEmpty ? ' + ${item.addonNames.join(', ')}' : ''}'
+                  '${item.note != null ? '\n    Note: ${item.note}' : ''}'),
+            if (order.note != null) Text('Note: ${order.note}'),
+            if (order.customerName != null)
+              Text('${order.customerName}'
+                  '${order.customerPhone != null ? ' • ${order.customerPhone}' : ''}'),
+            if (order.orderType == 'delivery' && order.deliveryAddress != null)
+              Text(order.deliveryAddress!),
+            if (order.state == 'delivery_failed' && order.stateReason != null)
+              Text('Reason: ${order.stateReason}',
+                  style: const TextStyle(color: RuchiTokens.danger)),
+            Text(
+                'Total ${formatPaise(order.totalPaise)} • '
+                '${order.collectAmountPaise > 0 ? 'Collect ${formatPaise(order.collectAmountPaise)}' : prettyState(order.paymentState)}',
+                style: const TextStyle(fontWeight: FontWeight.w600)),
+            if (order.invoice != null)
+              Text('Invoice ${order.invoice!.number}',
+                  style: const TextStyle(color: RuchiTokens.inkMuted)),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(
+                child: FilledButton(
+                  onPressed: busy ? null : () => _run(order, actions.first),
+                  child: Text(actions.first.label, textAlign: TextAlign.center),
+                ),
+              ),
+              if (beside) ...[
+                const SizedBox(width: 8),
                 Expanded(
-                  child: Text('#${order.orderNumber}',
-                      style: const TextStyle(
-                          fontSize: 20, fontWeight: FontWeight.w700)),
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                        foregroundColor: RuchiTokens.danger,
+                        minimumSize: const Size(0, kTarget)),
+                    onPressed:
+                        busy ? null : () => _run(order, OrderAction.reject),
+                    child: const Text('Reject'),
+                  ),
                 ),
-                StatusChip(order.state),
-              ]),
-              const SizedBox(height: 6),
-              Text('${prettyState(order.orderType)} • '
-                  '${prettyState(order.channel)} • ${order.itemsCount} items'),
-              for (final item in order.items)
-                Text('${item.qty} × ${item.name}'
-                    '${item.variantName != null ? ' (${item.variantName})' : ''}'
-                    '${item.addonNames.isNotEmpty ? ' + ${item.addonNames.join(', ')}' : ''}'),
-              if (order.scheduledFor != null)
-                Text('Scheduled: ${order.scheduledFor}'),
-              if (order.customerName != null)
-                Text('${order.customerName}'
-                    '${order.customerPhone != null ? ' • ${order.customerPhone}' : ''}'),
-              Text('Total ${formatPaise(order.totalPaise)} • '
-                  'Collect ${formatPaise(order.collectAmountPaise)} • '
-                  '${prettyState(order.paymentState)}',
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 12),
-              Row(children: [
-                if (_isNew(order)) ...[
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: () => _act(
-                          () => widget.session.api.orderAccept(order.orderId),
-                          'Order ${order.orderNumber} accepted.'),
-                      icon: const Icon(Icons.check),
-                      label: const Text('Accept'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                          foregroundColor: RuchiTokens.danger,
-                          minimumSize: const Size(0, kTarget)),
-                      onPressed: () => _reject(order),
-                      icon: const Icon(Icons.close),
-                      label: const Text('Reject'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                IconButton.filledTonal(
-                  tooltip: 'Print bill',
+              ],
+              if (menu.isNotEmpty)
+                PopupMenuButton<OrderAction>(
+                  tooltip: 'More for order ${order.orderNumber}',
+                  enabled: !busy,
                   iconSize: 28,
-                  constraints: const BoxConstraints(
-                      minWidth: kTarget, minHeight: kTarget),
-                  onPressed: () => _printBill(order),
-                  icon: const Icon(Icons.print),
+                  onSelected: (a) => _run(order, a),
+                  itemBuilder: (_) => [
+                    for (final a in menu)
+                      PopupMenuItem(value: a, child: Text(a.label)),
+                  ],
                 ),
-              ]),
-            ],
-          ),
+            ]),
+          ],
         ),
       ),
     );
   }
+}
+
+/// Used by the cashier and kitchen screens.
+Future<void> printKot(
+    BuildContext context, AppSession session, KotOrder order) async {
+  final kot = KotDocument.fromKotOrder(order, tenantName: session.tenantName);
+  await printOrPreview(context,
+      session: session,
+      title: 'KOT ${order.orderNumber}',
+      previewText: kot.toText(),
+      print: () => session.kotPrinter.printNow(order));
 }

@@ -22,11 +22,13 @@
 // With CORE_APP_DATABASE_URL /
 // DATABASE_URL set it uses the pg driver instead (no auto-seed).
 import { createServer } from "node:http";
+import { pathToFileURL } from "node:url";
 import { ApiError, allowDevAuth, verifyToken } from "./auth.mjs";
+import { loginCodeSender, showsTestCodes } from "./login-codes.mjs";
 import { createDb } from "./db.mjs";
 import { seedDemo } from "./seed.mjs";
 import {
-  TOOLS, actorFromToken, dispatchTool, orderStatus,
+  TOOLS, actorFromToken, dispatchTool,
   otpRequest, otpVerify, redeemActivationCode,
 } from "./tools.mjs";
 import { paInbound } from "./pa-connector.mjs";
@@ -102,6 +104,41 @@ async function readBody(req) {
   return parsed;
 }
 
+// Per-address request limits (fixed one-minute windows, per process). OTP
+// requests are also limited per phone in the database; this stops one
+// address from walking through many phones or codes. Off for the local demo
+// (ALLOW_DEV_AUTH=1) unless options.rateLimits is given.
+// CORE_TRUSTED_PROXIES = how many of our own proxies sit in front of Core.
+// Only that many X-Forwarded-For entries, counted from the right, were
+// written by us; anything further left can be forged by the caller.
+export function clientAddress(req, trustedProxies = Number(process.env.CORE_TRUSTED_PROXIES || 0)) {
+  const direct = req.socket.remoteAddress ?? "unknown";
+  if (!(trustedProxies > 0)) return direct;
+  const chain = String(req.headers["x-forwarded-for"] ?? "")
+    .split(",").map((v) => v.trim()).filter(Boolean);
+  return chain.at(-trustedProxies) ?? chain[0] ?? direct;
+}
+
+export function createRateLimiter(limits, now = Date.now) {
+  let windowStart = 0;
+  let counts = new Map();
+  return (bucket, address) => {
+    const t = now();
+    if (t - windowStart >= 60_000) { windowStart = t; counts = new Map(); }
+    const key = `${bucket}|${address}`;
+    const n = (counts.get(key) ?? 0) + 1;
+    counts.set(key, n);
+    if (n > limits[bucket]) {
+      throw new ApiError("RATE_LIMITED", "too many requests; please wait a minute", 429);
+    }
+  };
+}
+
+const defaultRateLimits = () => (allowDevAuth() ? null : {
+  auth: Number(process.env.CORE_AUTH_RATE_PER_MINUTE || 30),
+  api: Number(process.env.CORE_API_RATE_PER_MINUTE || 600),
+});
+
 function actorFromRequest(req) {
   const header = req.headers.authorization ?? "";
   if (!header) return null;
@@ -124,9 +161,12 @@ export function createCoreServer(options = {}) {
     return dbPromise;
   };
 
+  const rateLimits = options.rateLimits ?? defaultRateLimits();
+  const limit = rateLimits ? createRateLimiter(rateLimits) : () => {};
+
   const server = createServer(async (req, res) => {
-    const url = new URL(req.url, "http://localhost");
     try {
+      const url = new URL(req.url, "http://localhost");
       if (req.method === "OPTIONS") return sendJson(req, res, 204, {});
       if (req.method === "GET" && url.pathname === "/health") {
         return sendJson(req, res, 200, {
@@ -147,6 +187,13 @@ export function createCoreServer(options = {}) {
           jsonrpc: "2.0", id: null,
           error: { code: -32601, message: "MCP transport not implemented yet; use POST /api/tools/:tool" },
         });
+      }
+
+      const address = clientAddress(req);
+      limit("api", address);
+      if (url.pathname.startsWith("/api/auth/")
+          || url.pathname === "/api/tools/redeem_activation_code") {
+        limit("auth", address);
       }
 
       const db = await getDb();
@@ -188,7 +235,7 @@ export function createCoreServer(options = {}) {
       if (req.method === "GET" && statusMatch) {
         const actor = actorFromRequest(req);
         if (!actor) throw new ApiError("UNAUTHENTICATED", "bearer token required", 401);
-        return ok(req, res, await orderStatus(db, actor, { orderId: statusMatch[1] }));
+        return ok(req, res, await dispatchTool(db, actor, "order_status", { orderId: statusMatch[1] }));
       }
       return fail(req, res, new ApiError("NOT_FOUND", `no route: ${req.method} ${url.pathname}`, 404));
     } catch (err) {
@@ -199,8 +246,9 @@ export function createCoreServer(options = {}) {
   return server;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const port = Number(process.env.CORE_MCP_PORT || 8787);
+  loginCodeSender(); // stop now on a bad setting, not at the first login
   const db = await createDb();
   if (db.kind === "pglite" || process.env.RUN_MIGRATIONS === "1") {
     const migrations = await db.migrate();
@@ -219,7 +267,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       console.log(`phones:            ${JSON.stringify(seed.phones)}`);
       console.log(`activation code:   ${seed.activationCode}  (phone ${seed.phones.activationOwner})`);
       console.log(`staff invite code: ${seed.staffInviteCode}  (cashier, phone ${seed.phones.inviteCashier})`);
-      console.log("OTP codes are returned as devOtp by /api/auth/otp/request (ALLOW_DEV_AUTH=1 only).\n");
+      console.log(showsTestCodes()
+        ? "Login codes are shown on screen (ALLOW_DEV_AUTH=1, no LOGIN_CODE_SENDER).\n"
+        : `Login codes are sent by ${loginCodeSender()}.\n`);
     }
   }
   createCoreServer({ db }).listen(port, () =>

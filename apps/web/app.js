@@ -47,6 +47,7 @@ const I18N = {
     cancelSent:"Cancellation requested.", today:"Today", tomorrow:"Tomorrow", full:"Full", fewLeft:"Few left",
     available:"Available", noSlots:"No slots available for this date.", loadingSlots:"Loading slots…",
     chooseVariant:"Choose one", addOns:"Add-ons", addToCart:"Add to cart", loggedInAs:(p)=>`Logged in as ${p}`,
+    email:"Email for the login code", emailSent:(e)=>`If ${e} is the email saved for this number, the code is on its way. Check spam too. No email? Ask the restaurant to check your saved email.`,
     devOtp:(o)=>`Dev mode OTP: ${o}`, otpSent:"OTP sent. Enter it below.", welcome:"Welcome!",
     closedNote:(s)=>`Ordering is closed right now.${s ? " Next: " + s + "." : ""} You can still browse the menu.`,
     scheduledFor:"Scheduled for", eta:(m)=>`About ${m} min`, orderNo:"Order",
@@ -56,7 +57,11 @@ const I18N = {
     status_scheduled:"Scheduled", status_scheduled_pending_acceptance:"Scheduled — awaiting acceptance",
     status_delivery_failed:"Delivery failed", status_returned:"Returned",
     paymentUnavailable:"That payment method is not enabled for this order type.",
-    apiDown:"Could not reach the restaurant system. Showing SAMPLE data instead — no real order will be placed.",
+    apiDown:"Could not reach the restaurant system. Please check your connection and try again.",
+    priceChanged:(x)=>`The price has changed. The new total is ${x}. Please check the bill and order again.`,
+    sessionExpired:"Please log in again to continue.", orderingOff:"Online ordering is off right now. Please call the restaurant.",
+    closedNow:"The restaurant is closed right now. You can schedule an order instead.",
+    invoice:"Invoice",
     sampleOn:"SAMPLE mode on — demo data only.", liveMode:"Live mode.", remove:"Remove",
     decrease:"Decrease quantity", increase:"Increase quantity" },
   te: { skip:"మెనూకు వెళ్ళండి", sampleBanner:"డెమో డేటా — నిజమైన ఆర్డర్ పెట్టబడదు.", tryLive:"లైవ్ ప్రయత్నించండి",
@@ -90,7 +95,8 @@ const I18N = {
     cancelSent:"రద్దు అభ్యర్థించబడింది.", today:"ఈ రోజు", tomorrow:"రేపు", full:"నిండింది", fewLeft:"కొన్నే మిగిలాయి",
     available:"అందుబాటులో ఉంది", noSlots:"ఈ తేదీకి సమయాలు లేవు.", loadingSlots:"సమయాలు లోడ్ అవుతున్నాయి…",
     chooseVariant:"ఒకటి ఎంచుకోండి", addOns:"అదనపు అంశాలు", addToCart:"కార్ట్‌కు జోడించు",
-    loggedInAs:(p)=>`${p} గా లాగిన్ అయ్యారు`, devOtp:(o)=>`డెవ్ OTP: ${o}`, otpSent:"OTP పంపబడింది. కింద నమోదు చేయండి.",
+    loggedInAs:(p)=>`${p} గా లాగిన్ అయ్యారు`, email:"లాగిన్ కోడ్ కోసం ఈమెయిల్", emailSent:(e)=>`ఈ నంబర్‌కు ${e} నమోదై ఉంటే కోడ్ వస్తుంది. స్పామ్ కూడా చూడండి. ఈమెయిల్ రాకపోతే రెస్టారెంట్‌ను అడగండి.`,
+    devOtp:(o)=>`డెవ్ OTP: ${o}`, otpSent:"OTP పంపబడింది. కింద నమోదు చేయండి.",
     welcome:"స్వాగతం!", closedNote:(s)=>`ఇప్పుడు ఆర్డర్లు మూసివేయబడ్డాయి.${s ? " తదుపరి: " + s + "." : ""} మెనూ చూడవచ్చు.`,
     scheduledFor:"షెడ్యూల్ సమయం", eta:(m)=>`సుమారు ${m} నిమిషాలు`, orderNo:"ఆర్డర్",
     status_placed:"పెట్టబడింది", status_accepted:"అంగీకరించబడింది",
@@ -100,7 +106,11 @@ const I18N = {
     status_scheduled_pending_acceptance:"షెడ్యూల్ — అంగీకారం కోసం వేచి ఉంది",
     status_delivery_failed:"డెలివరీ విఫలమైంది", status_returned:"తిరిగి వచ్చింది",
     paymentUnavailable:"ఈ ఆర్డర్ రకానికి ఆ చెల్లింపు విధానం అందుబాటులో లేదు.",
-    apiDown:"రెస్టారెంట్ సిస్టమ్‌ను చేరుకోలేకపోయాం. SAMPLE డేటా చూపిస్తున్నాం — నిజమైన ఆర్డర్ పెట్టబడదు.",
+    apiDown:"రెస్టారెంట్ సిస్టమ్‌ను చేరుకోలేకపోయాం. మీ కనెక్షన్ చూసుకుని మళ్లీ ప్రయత్నించండి.",
+    priceChanged:(x)=>`ధర మారింది. కొత్త మొత్తం ${x}. బిల్లు చూసి మళ్లీ ఆర్డర్ పెట్టండి.`,
+    sessionExpired:"కొనసాగడానికి మళ్లీ లాగిన్ అవ్వండి.", orderingOff:"ఆన్‌లైన్ ఆర్డర్లు ఇప్పుడు ఆపివేయబడ్డాయి. రెస్టారెంట్‌కు కాల్ చేయండి.",
+    closedNow:"రెస్టారెంట్ ఇప్పుడు మూసివేయబడింది. బదులుగా సమయం ఎంచుకుని ఆర్డర్ పెట్టవచ్చు.",
+    invoice:"ఇన్వాయిస్",
     sampleOn:"SAMPLE మోడ్ — డెమో డేటా మాత్రమే.", liveMode:"లైవ్ మోడ్.", remove:"తీసేయండి",
     decrease:"పరిమాణం తగ్గించండి", increase:"పరిమాణం పెంచండి" },
 };
@@ -147,7 +157,8 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 3600);
 }
 function showError(el, msg) { el.textContent = msg || ""; el.hidden = !msg; }
-const errText = (e) => e?.code === "NETWORK" ? t("apiDown") : (e?.message || String(e));
+const errText = (e) => e?.code === "NETWORK" ? t("apiDown")
+  : e?.code === "UNAUTHENTICATED" ? t("sessionExpired") : (e?.message || String(e));
 function applyI18n() {
   document.documentElement.lang = state.lang;
   $$("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
@@ -163,13 +174,13 @@ function sessionLabel(s) { return t(s) !== s ? t(s) : s.replace(/^\w/, (c) => c.
 function fmtTime(v) {
   if (!v) return "";
   const d = new Date(v);
-  if (!Number.isNaN(d) && /T|:/.test(String(v)) && String(v).length > 5)
+  if (!Number.isNaN(d.getTime()))
     return d.toLocaleTimeString(state.lang === "te" ? "te-IN" : "en-IN", { hour: "numeric", minute: "2-digit" });
-  const m = String(v).match(/^(\d{1,2}):(\d{2})/);
+  const m = String(v).match(/^(\d{1,2}):(\d{2})/); // "07:00:00" menu session times
   if (m) { const h = +m[1]; return `${((h + 11) % 12) + 1}:${m[2]} ${h >= 12 ? "PM" : "AM"}`; }
   return String(v);
 }
-const fmtDateTime = (v) => { const d = new Date(v); return Number.isNaN(d) ? String(v || "")
+const fmtDateTime = (v) => { const d = new Date(v); return Number.isNaN(d.getTime()) ? String(v || "")
   : d.toLocaleString(state.lang === "te" ? "te-IN" : "en-IN",
       { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }); };
 
@@ -185,18 +196,22 @@ async function loadConfig() {
   if (c.logoUrl) { const img = $("#logoImg"); img.src = c.logoUrl; img.hidden = false; $("#logoInitial").hidden = true;
     img.onerror = () => { img.hidden = true; $("#logoInitial").hidden = false; }; }
   applySeed(c.seed);
-  const meta = [];
-  if (c.branchName) meta.push(c.branchName);
-  if (c.minOrder) meta.push(`${t("minOrder", inr(c.minOrder))}`);
-  if (c.freeAbove) meta.push(`${t("freeDelivery")} ${inr(c.freeAbove)}+`);
-  if (c.radiusKm) meta.push(`${c.radiusKm} km`);
-  $("#restMeta").textContent = meta.join(" · ");
+  renderMeta();
   if (c.phone) { const b = $("#callBtn"); b.href = `tel:${String(c.phone).replace(/[^\d+]/g, "")}`; b.hidden = false; }
   renderOpenState();
   renderSessionTabs();
   if (!c.deliveryEnabled && c.pickupEnabled) setOrderType("takeaway");
   if (!c.scheduledEnabled) $("#whenSeg [data-when='scheduled']").disabled = true;
   renderPaymentOptions();
+}
+function renderMeta() {
+  const c = state.config, meta = [];
+  if (!c) return;
+  if (c.branchName) meta.push(c.branchName);
+  if (c.minOrder) meta.push(`${t("minOrder", inr(c.minOrder))}`);
+  if (c.freeAbove) meta.push(`${t("freeDelivery")} ${inr(c.freeAbove)}+`);
+  if (c.radiusKm) meta.push(`${c.radiusKm} km`);
+  $("#restMeta").textContent = meta.join(" · ");
 }
 function renderOpenState() {
   const c = state.config; if (!c) return;
@@ -278,6 +293,11 @@ function renderMenu() {
       <h2>${esc(c.name)}</h2>
       <div class="menu-grid">${c.items.map(itemCard).join("")}</div>
     </section>`).join("");
+  $$("#menuList img[data-initial]").forEach((img) => img.addEventListener("error", () => {
+    const el = document.createElement("div");
+    el.className = "item-thumb item-initial"; el.setAttribute("aria-hidden", "true");
+    el.textContent = img.dataset.initial; img.replaceWith(el);
+  }));
   // wire actions
   $$("#menuList [data-add]").forEach((b) => b.onclick = () => onAdd(b.dataset.add));
   $$("#menuList [data-dec]").forEach((b) => b.onclick = () => changeSimpleQty(b.dataset.dec, -1));
@@ -291,7 +311,7 @@ function itemCard(it) {
   const minPrice = it.variants.length ? Math.min(...it.variants.map((v) => v.price)) : it.price;
   const qty = cartQtyForItem(it.id);
   const thumb = it.imageUrl
-    ? `<img class="item-thumb" src="${esc(it.imageUrl)}" alt="" loading="lazy" onerror="this.outerHTML='<div class=&quot;item-thumb item-initial&quot; aria-hidden=&quot;true&quot;>${esc(it.name.charAt(0))}</div>'">`
+    ? `<img class="item-thumb" src="${esc(it.imageUrl)}" alt="" loading="lazy" data-initial="${esc(it.name.charAt(0))}">`
     : `<div class="item-thumb item-initial" aria-hidden="true">${esc(it.name.charAt(0))}</div>`;
   let action;
   if (!it.available) action = `<button type="button" class="add-btn" disabled>${esc(t("soldOut"))}</button>`;
@@ -443,10 +463,11 @@ function renderBill() {
 function updatePlaceButton() {
   const btn = $("#placeOrderBtn");
   const total = state.quote?.total ?? cartLocalTotal();
-  btn.disabled = state.placing || !state.cart.size || state.config?.isOpen === false;
+  const off = state.config?.webOrdering === false;
+  btn.disabled = state.placing || !state.cart.size || state.config?.isOpen === false || off;
   btn.textContent = state.placing ? t("placing")
     : `${state.token ? t("placeOrder") : t("loginToOrder")} · ${inr(total)}`;
-  $("#loginHint").textContent = state.token
+  $("#loginHint").textContent = off ? t("orderingOff") : state.token
     ? t("loggedInAs", state.customer?.phone || state.customer?.name || "")
     : t("otpWhy");
 }
@@ -571,6 +592,12 @@ function renderAuth() {
   $("#authBtn").textContent = logged ? (state.customer?.name || state.customer?.phone || t("login")) : t("login");
   $("#loggedInBox").hidden = !logged;
   $("#otpRequestForm").hidden = logged;
+  const byEmail = state.config?.loginCodeSender === "email";
+  $("#otpEmailRow").hidden = !byEmail;
+  const emailInput = $("#otpRequestForm input[name=email]");
+  emailInput.disabled = !byEmail; emailInput.required = byEmail;
+  const phoneInput = $("#checkoutForm input[name=customerPhone]");
+  if (logged && !phoneInput.value) phoneInput.value = state.customer?.phone ?? "";
   if (logged) $("#loggedInText").textContent = t("loggedInAs", state.customer?.phone || state.customer?.name || "");
   // Staff console: manual phone/walk-in order entry for owner/manager/
   // cashier only (backend tool enforces the same gate).
@@ -581,9 +608,12 @@ let otpPhone = "";
 $("#otpRequestForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   otpPhone = new FormData(e.target).get("phone").toString().replace(/[^\d+]/g, "");
+  const email = (new FormData(e.target).get("email") ?? "").toString().trim();
   showError($("#authError"), "");
   try {
-    const d = await api("/api/auth/otp/request", otpRequestPayload(otpPhone, state.tenantSlug));
+    const d = await api("/api/auth/otp/request", otpRequestPayload(otpPhone, state.tenantSlug, email));
+    const sentNote = $("#otpSentNote");
+    sentNote.hidden = !email; sentNote.textContent = email ? t("emailSent", email) : "";
     $("#otpRequestForm").hidden = true; $("#otpVerifyForm").hidden = false;
     const dev = d?.devOtp;
     const note = $("#devOtpNote");
@@ -606,17 +636,17 @@ $("#otpVerifyForm").addEventListener("submit", async (e) => {
     if (!state.token) throw new ApiError("Login succeeded but no token was returned.");
     localStorage.setItem(`pf-token:${state.tenantSlug}`, state.token);
     localStorage.setItem(`pf-customer:${state.tenantSlug}`, JSON.stringify(state.customer));
-    const phoneInput = $("#checkoutForm input[name=customerPhone]");
-    if (phoneInput && !phoneInput.value) phoneInput.value = state.customer.phone || otpPhone;
-    const nameInput = $("#checkoutForm input[name=customerName]");
     renderAuth(); $("#authDialog").close(); toast(t("welcome"));
     if (state.cart.size && !$("#cartDialog").open) $("#cartDialog").showModal();
   } catch (err) { showError($("#authError"), errText(err)); }
 });
-$("#logoutBtn").onclick = () => {
+function clearLogin() {
   state.token = null; state.customer = null;
   localStorage.removeItem(`pf-token:${state.tenantSlug}`);
   localStorage.removeItem(`pf-customer:${state.tenantSlug}`);
+}
+$("#logoutBtn").onclick = () => {
+  clearLogin(); forgetOrder();
   $("#otpVerifyForm").hidden = true; renderAuth(); $("#authDialog").close();
 };
 $("#authBtn").onclick = () => { renderAuth(); $("#authDialog").showModal(); };
@@ -656,7 +686,7 @@ $("#checkoutForm").addEventListener("submit", async (e) => {
     lines: cartPayloadLines(String(fd.get("note") || "").trim() || undefined),
     orderType: state.orderType, paymentMethod, address, customerName: name,
     slotId: state.when === "scheduled" ? state.slot?.id : undefined,
-    idempotencyKey: state.idempotency });
+    idempotencyKey: state.idempotency, expectedTotalPaise: state.quote?.totalPaise });
   state.placing = true; updatePlaceButton();
   try {
     const d = await tool("order_place", body);
@@ -664,11 +694,21 @@ $("#checkoutForm").addEventListener("submit", async (e) => {
     state.cart.clear(); state.idempotency = null; state.quote = null;
     $("#cartDialog").close();
     renderMenu(); renderCartBar(); renderCartLines();
+    rememberOrder();
     toast(`${t("orderPlaced")}${state.order.number ? " · " + state.order.number : ""}`);
     showTracking();
   } catch (ex) {
     // Keep state.idempotency: a retry of this same checkout must not duplicate.
-    showError(err, errText(ex));
+    if (ex.code === "PRICE_CHANGED") {
+      showError(err, t("priceChanged", inr((ex.details?.totalPaise ?? 0) / 100)));
+      await loadMenu(); refreshQuote();
+    } else if (ex.code === "UNAUTHENTICATED") {
+      // Expired login: keep the cart, ask for the OTP again.
+      clearLogin(); $("#cartDialog").close(); renderAuth();
+      showError($("#authError"), t("sessionExpired")); $("#authDialog").showModal();
+    } else if (ex.code === "SESSION_CLOSED" && state.config?.scheduledEnabled) {
+      showError(err, t("closedNow"));
+    } else showError(err, errText(ex));
   } finally { state.placing = false; updatePlaceButton(); }
 });
 
@@ -845,6 +885,21 @@ $("#manualForm").addEventListener("submit", async (e) => {
 });
 
 /* ---------- tracking ---------- */
+// The last order survives a page reload, so a customer who closes the tab
+// can still follow it. Only the id is stored; the server checks ownership.
+const orderKey = () => `pf-order:${state.tenantSlug}`;
+function rememberOrder() { if (!state.sample && state.order?.id) localStorage.setItem(orderKey(), state.order.id); }
+function forgetOrder() { localStorage.removeItem(orderKey()); }
+const FINISHED = ["delivered", "picked_up", "rejected", "cancelled", "void", "no_show"];
+async function resumeOrder() {
+  const orderId = state.sample || !state.token ? null : localStorage.getItem(orderKey());
+  if (!orderId) return;
+  try {
+    const order = normOrder(await tool("order_status", { orderId }));
+    if (FINISHED.includes(order.status)) return forgetOrder();
+    state.order = order; showTracking();
+  } catch (e) { if (e.code === "NOT_FOUND" || e.code === "UNAUTHENTICATED") forgetOrder(); }
+}
 const STATUS_FLOW = ["placed", "accepted", "preparing", "ready", "out_for_delivery", "delivered"];
 function statusLabel(s) { const k = "status_" + s; return t(k) !== k ? t(k) : s.replaceAll("_", " "); }
 function showTracking() {
@@ -860,9 +915,11 @@ function renderTracking(o) {
   $("#trackOrderNo").textContent = `${t("orderNo")} ${o.number || o.id}`;
   const meta = [statusLabel(o.status),
     o.scheduledFor ? `${t("scheduledFor")} ${fmtDateTime(o.scheduledFor)}` : "",
-    state.config?.prepMinutes ? t("eta", state.config.prepMinutes) : ""].filter(Boolean);
+    ["placed", "accepted", "preparing"].includes(o.status) && state.config?.prepMinutes
+      ? t("eta", state.config.prepMinutes) : "",
+    o.invoiceNumber ? `${t("invoice")} ${o.invoiceNumber}` : ""].filter(Boolean);
   $("#trackMeta").textContent = meta.join(" · ");
-  const cancelled = ["cancelled", "rejected"].includes(o.status);
+  const cancelled = ["cancelled", "rejected", "void", "no_show"].includes(o.status);
   const flow = o.orderType === "takeaway"
     ? [...STATUS_FLOW.filter((s) => s !== "out_for_delivery" && s !== "delivered"), "picked_up"]
     : STATUS_FLOW;
@@ -878,8 +935,8 @@ function renderTracking(o) {
     <div class="bill-row"><span>${l.qty} × ${esc(l.name)}${l.sub ? ` <span class="muted">(${esc(l.sub)})</span>` : ""}</span>
     <span>${l.total !== undefined ? esc(inr(l.total)) : ""}</span></div>`).join("");
   $("#trackTotal").textContent = o.total !== undefined ? inr(o.total) : "—";
-  $("#cancelOrder").hidden = cancelled
-    || ["delivered", "picked_up", "out_for_delivery"].includes(o.status);
+  $("#cancelOrder").hidden = // the server also checks the cancel window
+    !["placed", "scheduled_pending_acceptance", "scheduled", "accepted"].includes(o.status);
   if (cancelled || ["delivered", "picked_up"].includes(o.status)) clearInterval(state.pollTimer);
 }
 async function pollStatus(quiet) {
@@ -914,7 +971,10 @@ $("#backToMenu").onclick = () => {
 };
 
 /* ---------- sample mode / wiring / init ---------- */
+const DEMO_ALLOWED = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 function renderSample() {
+  // Customers of a live restaurant never see the demo switch.
+  $("#sampleToggle").hidden = !DEMO_ALLOWED && !state.sample;
   $("#sampleBanner").hidden = !state.sample;
   $("#sampleToggle").setAttribute("aria-pressed", String(state.sample));
 }
@@ -929,7 +989,7 @@ $("#exitSample").onclick = () => setSample(false);
 $("#langToggle").onclick = () => {
   state.lang = state.lang === "en" ? "te" : "en";
   localStorage.setItem("pf-lang", state.lang);
-  applyI18n(); renderOpenState(); renderSessionTabs();
+  applyI18n(); renderMeta(); renderOpenState(); renderSessionTabs();
   renderMenu(); // category/session labels re-render in the new language
   renderCartBar(); renderCartLines(); renderBill(); renderAuth();
   if (state.when === "scheduled") { renderDateChips(); loadSlots(); }
@@ -960,18 +1020,14 @@ async function boot() {
   try {
     await loadConfig();
   } catch (e) {
-    if (!state.sample && e.code === "NETWORK") {
-      // API unreachable -> clearly-labelled SAMPLE mode (never a dead page).
-      state.sample = true; renderSample(); toast(t("apiDown"));
-      await loadConfig();
-    } else {
-      $("#restName").textContent = state.tenantSlug;
-      $("#menuStatus").innerHTML = `<div class="error" role="alert">${esc(errText(e))}
-        <button type="button" class="link-btn" onclick="location.reload()">${esc(t("retry"))}</button></div>`;
-      return;
-    }
+    $("#restName").textContent = state.tenantSlug;
+    $("#menuStatus").innerHTML = `<div class="error" role="alert">${esc(errText(e))}
+      <button type="button" class="link-btn" id="bootRetry">${esc(t("retry"))}</button></div>`;
+    $("#bootRetry").onclick = () => location.reload();
+    return;
   }
   renderCartLines(); renderCartBar();
   await loadMenu();
+  await resumeOrder();
 }
 boot();

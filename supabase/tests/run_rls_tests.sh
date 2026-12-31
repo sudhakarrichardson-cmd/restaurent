@@ -18,7 +18,7 @@
 #   docker stop pf-rls-test
 #
 # The placeholder credentials above are local-test examples only — never put
-# a real DATABASE_URL (hosted Supabase / production) in this script or repo.
+# a real DATABASE_URL (Dev or production) in this script or repo.
 set -euo pipefail
 
 if [[ -z "${DATABASE_URL:-}" ]]; then
@@ -28,8 +28,9 @@ if [[ -z "${DATABASE_URL:-}" ]]; then
 fi
 
 case "$DATABASE_URL" in
-  *supabase.co*|*pooler.supabase.com*)
-    echo "ERROR: DATABASE_URL looks like hosted Supabase. Refusing: tests are disposable-DB only." >&2
+  *@localhost[:/]*|*@127.0.0.1[:/]*) ;;
+  *)
+    echo "ERROR: DATABASE_URL is not on this machine. Refusing: tests are disposable-DB only." >&2
     exit 2
     ;;
 esac
@@ -41,11 +42,12 @@ if ! command -v psql >/dev/null 2>&1; then
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MIGRATION="$SCRIPT_DIR/../migrations/0001_phase0_core.sql"
 TESTS="$SCRIPT_DIR/rls_isolation_test.sql"
 
-echo "Applying migration: $MIGRATION"
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$MIGRATION"
+for MIGRATION in "$SCRIPT_DIR"/../migrations/*.sql; do
+  echo "Applying migration: $(basename "$MIGRATION")"
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$MIGRATION"
+done
 
 echo "Running RLS isolation tests: $TESTS"
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$TESTS"

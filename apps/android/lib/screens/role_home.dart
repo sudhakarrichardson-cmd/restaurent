@@ -1,12 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../api/models.dart';
+import '../platform/device.dart';
 import '../state/app_session.dart';
 import '../theme/ruchi_theme.dart';
 import '../widgets/common.dart';
 import 'cashier_screen.dart';
 import 'chef_screen.dart';
 import 'delivery_screen.dart';
+import 'manage_screen.dart';
 import 'manual_order_screen.dart';
 import 'owner_screen.dart';
 import 'settings_screen.dart';
@@ -28,8 +32,54 @@ class _Tab {
   final Widget body;
 }
 
-class _RoleHomeState extends State<RoleHome> {
+class _RoleHomeState extends State<RoleHome> with WidgetsBindingObserver {
+  static const _every = Duration(seconds: 15);
   int _index = 0;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.session.kotPrinter.addListener(_onPrinter);
+    _onPrinter();
+    _start();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.session.kotPrinter.removeListener(_onPrinter);
+    Device.keepScreenOn(false);
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _pulse();
+      _start();
+    } else if (state == AppLifecycleState.paused) {
+      _timer?.cancel();
+    }
+  }
+
+  void _start() {
+    _timer?.cancel();
+    _timer = Timer.periodic(_every, (_) => _pulse());
+  }
+
+  void _pulse() {
+    widget.session.tick.value++;
+    widget.session.kotPrinter.poll();
+  }
+
+  /// Automatic printing stops when the phone sleeps, so keep it awake.
+  void _onPrinter() {
+    Device.keepScreenOn(widget.session.kotPrinter.enabled);
+    if (mounted) setState(() {});
+  }
 
   List<_Tab> _tabs() {
     final s = widget.session;
@@ -40,6 +90,7 @@ class _RoleHomeState extends State<RoleHome> {
           _Tab('Orders', Icons.receipt_long, CashierScreen(session: s)),
           _Tab('Take Order', Icons.add_shopping_cart,
               ManualOrderScreen(session: s)),
+          _Tab('Manage', Icons.settings_applications, ManageScreen(session: s)),
         ],
       StaffRole.chef => [
           _Tab('Kitchen', Icons.soup_kitchen, ChefScreen(session: s)),
@@ -51,6 +102,9 @@ class _RoleHomeState extends State<RoleHome> {
           _Tab('Orders', Icons.receipt_long, CashierScreen(session: s)),
           _Tab('Take Order', Icons.add_shopping_cart,
               ManualOrderScreen(session: s)),
+          if (s.role == StaffRole.manager)
+            _Tab('Manage', Icons.settings_applications,
+                ManageScreen(session: s)),
         ],
       _ => [
           // unknown fallback: queue only, no order entry
@@ -88,15 +142,22 @@ class _RoleHomeState extends State<RoleHome> {
           IconButton(
             icon: const Icon(Icons.settings),
             tooltip: 'Settings',
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (_) => SettingsScreen(session: widget.session))),
           ),
         ],
       ),
-      body: IndexedStack(
-        index: index,
-        children: [for (final t in tabs) t.body],
-      ),
+      body: Column(children: [
+        if (widget.session.kotPrinter.problem != null)
+          ProblemBar('KOT printing stopped. ${widget.session.kotPrinter.problem}',
+              onRetry: widget.session.kotPrinter.retry),
+        Expanded(
+          child: IndexedStack(
+            index: index,
+            children: [for (final t in tabs) t.body],
+          ),
+        ),
+      ]),
       bottomNavigationBar: tabs.length > 1
           ? NavigationBar(
               selectedIndex: index,

@@ -71,7 +71,7 @@ ThemeData ruchiLightTheme({Color seed = RuchiTokens.primary}) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(kTarget),
+        minimumSize: const Size(kTargetMin, kTarget),
         textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),

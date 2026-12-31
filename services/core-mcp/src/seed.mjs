@@ -3,9 +3,10 @@
 // a demo customer, and printed activation/invite codes (dev only).
 //
 // Runs through withAdmin() (provisioning path — tenant creation is not a
-// core_app request operation, see migration 0001). Idempotent: re-running
+// restaurent_core request operation, see migration 0001). Idempotent: re-running
 // against an existing demo tenant is a no-op unless { force: true }.
 import { randomUUID } from "node:crypto";
+import { normalizeEmail } from "./login-codes.mjs";
 import { ApiError, allowDevAuth, codeHmac, codePrefix, formatCode, generateCode } from "./auth.mjs";
 
 export const DEMO_SLUG = "demo-dosa-house";
@@ -54,23 +55,32 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
     throw new ApiError("FORBIDDEN_SCOPE",
       "demo seed requires explicit ALLOW_DEV_AUTH=1 (local demo only)", 403);
   }
+  // Testing real login emails: one mailbox for every demo person.
+  const setLoginEmail = async (q, tenantId) => {
+    if (!process.env.DEMO_LOGIN_EMAIL) return;
+    const email = normalizeEmail(process.env.DEMO_LOGIN_EMAIL);
+    await q("UPDATE restaurent.membership SET email = $2 WHERE tenant_id = $1", [tenantId, email]);
+    await q("UPDATE restaurent.customer SET email = $2 WHERE tenant_id = $1 AND phone_e164 = $3",
+      [tenantId, email, DEMO_PHONES.customer]);
+  };
   return db.withAdmin(async (q) => {
-    const existing = await q("SELECT id FROM public.tenant WHERE slug = $1", [DEMO_SLUG]);
+    const existing = await q("SELECT id FROM restaurent.tenant WHERE slug = $1", [DEMO_SLUG]);
     if (existing.length && !force) {
+      await setLoginEmail(q, existing[0].id);
       return { alreadySeeded: true, tenantSlug: DEMO_SLUG, phones: DEMO_PHONES };
     }
     if (existing.length) {
-      await q("DELETE FROM public.tenant WHERE id = $1", [existing[0].id]);
+      await q("DELETE FROM restaurent.tenant WHERE id = $1", [existing[0].id]);
     }
 
     const tenantId = randomUUID();
     const branchId = randomUUID();
     await q(
-      "INSERT INTO public.tenant (id, slug, display_name, status) VALUES ($1,$2,$3,'demo')",
+      "INSERT INTO restaurent.tenant (id, slug, display_name, status) VALUES ($1,$2,$3,'demo')",
       [tenantId, DEMO_SLUG, "Demo Dosa House (fictional)"],
     );
     await q(
-      "INSERT INTO public.branch (id, tenant_id, name) VALUES ($1,$2,$3)",
+      "INSERT INTO restaurent.branch (id, tenant_id, name) VALUES ($1,$2,$3)",
       [branchId, tenantId, "Main Branch"],
     );
 
@@ -82,6 +92,7 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
       order_types: ["delivery", "takeaway"],
       payment_methods: ["cash_on_delivery", "upi_on_delivery", "pay_at_counter"],
       modules: {
+        web_ordering: true, manual_orders: true,
         scheduled_orders: true, table_reservations: false, inventory: false,
         // PA Connector plugin: OFF by default; demo-on only via explicit
         // seed option (PA_CONNECTOR_DEMO=1 / demo:seed -- --pa).
@@ -117,14 +128,14 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
       prep_minutes: 20,
     };
     await q(
-      `INSERT INTO public.tenant_config (tenant_id, public_config, staff_config, owner_config)
+      `INSERT INTO restaurent.tenant_config (tenant_id, public_config, staff_config, owner_config)
        VALUES ($1, $2::jsonb, $3::jsonb, $4::jsonb)`,
       [
         tenantId,
         JSON.stringify(publicConfig),
         JSON.stringify({ accept_timeout_minutes: 5, kot_print: true, bill_print: true }),
         JSON.stringify({
-          plan: "demo", gstin: null,
+          plan: "demo",
           // PA Connector connection details (owner-only section).
           // secret_env is the NAME of a server env var — never a value.
           pa_connector: {
@@ -138,30 +149,41 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
       ],
     );
 
+    // Fictional GSTIN: correct shape, not a registered business.
+    // (Skipped on a pre-0007 schema, which the migration tests still seed.)
+    const [{ has_tax }] = await q(
+      "SELECT to_regclass('restaurent.branch_tax_profile') IS NOT NULL AS has_tax");
+    if (has_tax) await q(
+      `INSERT INTO restaurent.branch_tax_profile
+         (tenant_id, branch_id, legal_name, address, gstin, invoice_prefix)
+       VALUES ($1,$2,'Demo Dosa House (fictional)','1 Demo Street, Kavali 524201',
+               '37ABCDE1234F1Z5','DEM')`,
+      [tenantId, branchId],
+    );
+
     const memberships = {};
     for (const role of ["owner", "manager", "cashier", "chef", "delivery"]) {
       const id = randomUUID();
       memberships[role] = id;
       await q(
-        `INSERT INTO public.membership (id, tenant_id, branch_id, user_id, phone_e164, role)
+        `INSERT INTO restaurent.membership (id, tenant_id, branch_id, user_id, phone_e164, role)
          VALUES ($1,$2,$3,$4,$5,$6)`,
         [id, tenantId, role === "owner" ? null : branchId, randomUUID(), DEMO_PHONES[role], role],
       );
     }
     const delivery2Id = randomUUID();
     await q(
-      `INSERT INTO public.membership (id, tenant_id, branch_id, user_id, phone_e164, role)
+      `INSERT INTO restaurent.membership (id, tenant_id, branch_id, user_id, phone_e164, role)
        VALUES ($1,$2,$3,$4,$5,'delivery')`,
       [delivery2Id, tenantId, branchId, randomUUID(), DEMO_PHONES.delivery2],
     );
     memberships.delivery2 = delivery2Id;
-
     const sessionIds = {};
     for (const [i, [name, starts, ends]] of SESSIONS.entries()) {
       const id = randomUUID();
       sessionIds[name] = id;
       await q(
-        `INSERT INTO public.menu_session (id, tenant_id, branch_id, name, starts_at, ends_at, sort_order)
+        `INSERT INTO restaurent.menu_session (id, tenant_id, branch_id, name, starts_at, ends_at, sort_order)
          VALUES ($1,$2,$3,$4,$5,$6,$7)`,
         [id, tenantId, branchId, name, starts, ends, i],
       );
@@ -172,52 +194,52 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
       const id = randomUUID();
       itemIds[name] = id;
       await q(
-        `INSERT INTO public.menu_item
+        `INSERT INTO restaurent.menu_item
            (id, tenant_id, name, category, is_veg, price_paise, gst_rate_bp, hsn_sac, sort_order)
          VALUES ($1,$2,$3,$4,$5,$6,500,'9963',$7)`,
         [id, tenantId, name, category, isVeg, price, i],
       );
       for (const session of sessions) {
         await q(
-          "INSERT INTO public.menu_item_session (tenant_id, menu_item_id, session_id) VALUES ($1,$2,$3)",
+          "INSERT INTO restaurent.menu_item_session (tenant_id, menu_item_id, session_id) VALUES ($1,$2,$3)",
           [tenantId, id, sessionIds[session]],
         );
       }
       for (const [vName, vPrice] of variants) {
         await q(
-          "INSERT INTO public.menu_variant (tenant_id, menu_item_id, name, price_paise) VALUES ($1,$2,$3,$4)",
+          "INSERT INTO restaurent.menu_variant (tenant_id, menu_item_id, name, price_paise) VALUES ($1,$2,$3,$4)",
           [tenantId, id, vName, vPrice],
         );
       }
       for (const [aName, aPrice] of addons) {
         await q(
-          "INSERT INTO public.menu_addon (tenant_id, menu_item_id, name, price_paise) VALUES ($1,$2,$3,$4)",
+          "INSERT INTO restaurent.menu_addon (tenant_id, menu_item_id, name, price_paise) VALUES ($1,$2,$3,$4)",
           [tenantId, id, aName, aPrice],
         );
       }
     }
     // Owner-only bought prices (item_cost) — staff/chef must never see these.
     await q(
-      `INSERT INTO public.item_cost (tenant_id, branch_id, menu_item_id, bought_price_paise, created_by)
+      `INSERT INTO restaurent.item_cost (tenant_id, branch_id, menu_item_id, bought_price_paise, created_by)
        VALUES ($1,$2,$3,5500,$4), ($1,$2,$5,11000,$4)`,
       [tenantId, branchId, itemIds["Masala Dosa"], memberships.owner, itemIds["Chicken Biryani"]],
     );
 
-    // Slots for today + next 2 days (server-local times; demo only).
+    // Slots for today + next 2 days (Indian time, wherever the server is; demo only).
     const slotTimes = [["lunch", 12, 30], ["lunch", 13, 0], ["dinner", 19, 30], ["dinner", 20, 0]];
     let firstFutureSlot = true;
     for (let day = 0; day < 3; day++) {
       for (const [session, hour, minute] of slotTimes) {
-        const starts = new Date();
-        starts.setDate(starts.getDate() + day);
-        starts.setHours(hour, minute, 0, 0);
+        const india = 330 * 60_000, wholeDay = 86_400_000;
+        const midnight = Math.floor((Date.now() + india) / wholeDay) * wholeDay - india;
+        const starts = new Date(midnight + day * wholeDay + (hour * 60 + minute) * 60_000);
         const ends = new Date(starts.getTime() + 30 * 60_000);
         const isFuture = starts.getTime() - 30 * 60_000 > Date.now();
         // One small-capacity slot so SLOT_FULL is easy to demo/test.
         const capacity = isFuture && firstFutureSlot ? 2 : 20;
         if (isFuture) firstFutureSlot = false;
         await q(
-          `INSERT INTO public.slot
+          `INSERT INTO restaurent.slot
              (tenant_id, branch_id, session_id, starts_at, ends_at, capacity, cutoff_minutes)
            VALUES ($1,$2,$3,$4,$5,$6,30)`,
           [tenantId, branchId, sessionIds[session], starts.toISOString(), ends.toISOString(), capacity],
@@ -227,12 +249,12 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
 
     const customerId = randomUUID();
     await q(
-      `INSERT INTO public.customer (id, tenant_id, phone_e164, display_name, language)
+      `INSERT INTO restaurent.customer (id, tenant_id, phone_e164, display_name, language)
        VALUES ($1,$2,$3,'Demo Customer','te')`,
       [customerId, tenantId, DEMO_PHONES.customer],
     );
     await q(
-      `INSERT INTO public.customer_address
+      `INSERT INTO restaurent.customer_address
          (tenant_id, customer_id, label, line1, city, pincode, distance_km, is_default)
        VALUES ($1,$2,'Home','12 Demo Street','Kavali','524201',2.5,true)`,
       [tenantId, customerId],
@@ -250,7 +272,7 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
       throw new Error("could not allocate a unique activation code prefix");
     };
     const activationCode = await insertCode(
-      `INSERT INTO public.activation_code
+      `INSERT INTO restaurent.activation_code
          (tenant_id, branch_id, code_type, lookup_prefix, code_hmac, invite_role,
           invited_phone_e164, expires_at)
        VALUES ($1,NULL,'owner_activation',$2,$3,'owner',$4, now() + interval '30 days')
@@ -258,7 +280,7 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
       (code) => [tenantId, codePrefix(code), codeHmac(code), DEMO_PHONES.activationOwner],
     );
     const inviteCode = await insertCode(
-      `INSERT INTO public.activation_code
+      `INSERT INTO restaurent.activation_code
          (tenant_id, branch_id, code_type, lookup_prefix, code_hmac, invite_role,
           invited_phone_e164, expires_at, issued_by)
        VALUES ($1,$2,'staff_invite',$3,$4,'cashier',$5, now() + interval '7 days', $6)
@@ -266,6 +288,8 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
       (code) => [tenantId, branchId, codePrefix(code), codeHmac(code),
         DEMO_PHONES.inviteCashier, memberships.owner],
     );
+
+    await setLoginEmail(q, tenantId);
 
     return {
       alreadySeeded: false,

@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
+import '../api/models.dart';
+import '../printer/escpos.dart';
+import '../printer/printer_transport.dart';
 import '../state/app_session.dart';
 import '../widgets/common.dart';
 
-/// Server base URL + restaurant slug + printer Bluetooth address +
-/// session actions.
-/// In-memory only in this slice (no persistence plugin) — re-enter after
-/// app restart until secure storage lands; documented in README.
+/// This phone: server, restaurant, printer, log out. Saved encrypted.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.session});
   final AppSession session;
@@ -18,31 +18,75 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _baseUrl;
   late final TextEditingController _slug;
-  late final TextEditingController _printer;
 
   @override
   void initState() {
     super.initState();
     _baseUrl = TextEditingController(text: widget.session.settings.baseUrl);
     _slug = TextEditingController(text: widget.session.settings.tenantSlug);
-    _printer =
-        TextEditingController(text: widget.session.settings.printerAddress);
   }
 
   @override
   void dispose() {
     _baseUrl.dispose();
     _slug.dispose();
-    _printer.dispose();
     super.dispose();
   }
 
   void _save() {
-    widget.session.settings.baseUrl = _baseUrl.text.trim();
-    widget.session.settings.tenantSlug = _slug.text.trim().toLowerCase();
-    widget.session.settings.printerAddress = _printer.text.trim();
-    showInfo(context, 'Settings saved for this session.');
+    widget.session
+        .updateSettings(baseUrl: _baseUrl.text, tenantSlug: _slug.text);
+    showInfo(context, 'Saved.');
   }
+
+  Future<void> _try(Future<void> Function() work) async {
+    try {
+      await work();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _choosePrinter() => _try(() async {
+        final found = await MethodChannelPrinterTransport().paired();
+        if (!mounted) return;
+        if (found.isEmpty) {
+          showInfo(context,
+              'No paired printer. Pair it in Android Bluetooth settings first.');
+          return;
+        }
+        final chosen = await showDialog<PairedPrinter>(
+          context: context,
+          builder: (c) => SimpleDialog(
+            title: const Text('Choose the printer'),
+            children: [
+              for (final p in found)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(c, p),
+                  child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(p.name.isEmpty ? 'Unnamed device' : p.name),
+                      subtitle: Text(p.address)),
+                ),
+            ],
+          ),
+        );
+        if (chosen != null) widget.session.setPrinter(chosen.address);
+      });
+
+  Future<void> _testPrint() => _try(() async {
+        final bytes = EscPosBuilder().init().lines(const [
+          ReceiptLine('Printer test',
+              align: ReceiptAlign.center, bold: true, big: true),
+          ReceiptLine('------------------------------------------------'),
+          ReceiptLine('This line of dashes must fit on one row.'),
+          ReceiptLine('------------------------------------------------'),
+        ]).feed().cut().build();
+        await widget.session.printer.printBytes(bytes,
+            address: widget.session.settings.printerAddress);
+        if (mounted) showInfo(context, 'Sent to the printer.');
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +108,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   hintText: ApiSettings.defaultBaseUrl,
                   helperText:
                       'Emulator: http://10.0.2.2:8787. Physical phone: '
-                      'http://<PC LAN IP>:8787 (same Wi-Fi).',
+                      'http://<PC LAN IP>:8787 (same Wi-Fi, test build).',
                 ),
               ),
               const SizedBox(height: 16),
@@ -80,20 +124,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              TextField(
-                controller: _printer,
-                autocorrect: false,
-                textCapitalization: TextCapitalization.characters,
-                decoration: const InputDecoration(
-                  labelText: 'Printer Bluetooth address (80mm)',
-                  hintText: '00:11:22:33:44:55',
-                  helperText:
-                      'Pair printer in Android Bluetooth settings first. '
-                      'Empty = print preview only.',
-                ),
-              ),
               const SizedBox(height: 20),
               FilledButton(onPressed: _save, child: const Text('Save')),
+              const SizedBox(height: 32),
+              Text('Printer (80mm Bluetooth)',
+                  style: Theme.of(context).textTheme.titleMedium),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(session.settings.printerAddress.isEmpty
+                    ? 'No printer chosen'
+                    : session.settings.printerAddress),
+                subtitle: const Text('Pair it in Android Bluetooth settings '
+                    'first. Without one, tickets show on screen.'),
+                trailing: TextButton(
+                    onPressed: _choosePrinter, child: const Text('Choose')),
+              ),
+              OutlinedButton.icon(
+                onPressed: session.settings.printerAddress.isEmpty
+                    ? null
+                    : _testPrint,
+                icon: const Icon(Icons.print),
+                label: const Text('Print a test page'),
+              ),
+              if (session.isLoggedIn && session.role != StaffRole.delivery)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Print KOTs automatically on this phone'),
+                  subtitle: const Text('Switch on for one phone only, and '
+                      'keep the app open on it.'),
+                  value: session.kotPrinter.enabled,
+                  onChanged: (v) =>
+                      _try(() => session.kotPrinter.setEnabled(v)),
+                ),
               const SizedBox(height: 32),
               if (session.isLoggedIn) ...[
                 OutlinedButton.icon(

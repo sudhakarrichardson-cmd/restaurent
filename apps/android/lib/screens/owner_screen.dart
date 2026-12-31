@@ -20,18 +20,6 @@ class OwnerDashboardScreen extends StatefulWidget {
 }
 
 class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
-  late Future<DailySales> _future;
-  @override
-  void initState() {
-    super.initState();
-    _future = widget.session.api.dailySales(_today());
-  }
-
-  Future<void> _refresh() async {
-    setState(() => _future = widget.session.api.dailySales(_today()));
-    try { await _future; } catch (_) { /* error shown by FutureBuilder */ }
-  }
-
   Widget _tile(String label, String value, {bool big = false}) => Card(
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -47,31 +35,13 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<DailySales>(
-      future: _future,
-      builder: (context, snap) {
-        if (snap.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (snap.hasError) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Text(snap.error.toString(), textAlign: TextAlign.center),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                    onPressed: _refresh,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Retry')),
-              ]),
-            ),
-          );
-        }
-        final s = snap.data!;
-        return RefreshIndicator(
-          onRefresh: _refresh,
-          child: ListView(padding: const EdgeInsets.all(12), children: [
+    return LiveView<DailySales>(
+      tick: widget.session.tick,
+      load: () => widget.session.api.dailySales(_today()),
+      builder: (context, s) => ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(12),
+          children: [
             Text('Today • ${s.date}',
                 style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 12),
@@ -112,13 +82,11 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                 ListTile(
                   dense: true,
                   title: Text(prettyState(row.state)),
-                  subtitle: Text('${row.orders} orders'),
+                  subtitle: Text('${row.orders} ${row.orders == 1 ? 'order' : 'orders'}'),
                   trailing: Text(formatPaise(row.grossPaise)),
                 ),
             ],
           ]),
-        );
-      },
     );
   }
 }
@@ -133,53 +101,49 @@ class OwnerMenuScreen extends StatefulWidget {
 }
 
 class _OwnerMenuScreenState extends State<OwnerMenuScreen> {
-  late Future<List<MenuItem>> _future;
-  @override
-  void initState() {
-    super.initState();
-    _future = widget.session.api.menuItems();
-  }
-
-  Future<void> _refresh() async {
-    setState(() => _future = widget.session.api.menuItems());
-    await _future.catchError((_) => <MenuItem>[]);
-  }
+  final _view = GlobalKey<LiveViewState<List<MenuItem>>>();
+  Future<void> _refresh() async => _view.currentState?.refresh();
 
   Future<void> _editPrice(MenuItem item) async {
-    final controller = TextEditingController(
-        text: (item.pricePaise / 100).toStringAsFixed(
-            item.pricePaise % 100 == 0 ? 0 : 2));
-    final value = await showDialog<String>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text('Price — ${item.name}'),
-        content: TextField(
-          controller: controller,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          autofocus: true,
-          decoration: const InputDecoration(
-              labelText: 'Selling price (Rs.)', prefixText: 'Rs. '),
+    MenuOption? size;
+    if (item.variants.isNotEmpty) {
+      size = await showDialog<MenuOption>(
+        context: context,
+        builder: (c) => SimpleDialog(
+          title: Text('Which ${item.name}?'),
+          children: [
+            for (final v in item.variants)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(c, v),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text('${v.name} • ${formatPaise(v.pricePaise)}',
+                      style: const TextStyle(fontSize: 17)),
+                ),
+              ),
+          ],
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, controller.text.trim()),
-            child: const Text('Save price'),
-          ),
-        ],
-      ),
-    );
+      );
+      if (size == null || !mounted) return;
+    }
+    final now = size?.pricePaise ?? item.pricePaise;
+    final name = size == null ? item.name : '${item.name} (${size.name})';
+    final value = await askText(context,
+        title: 'Price of $name',
+        label: 'Selling price (Rs.)',
+        confirm: 'Save price',
+        keyboard: const TextInputType.numberWithOptions(decimal: true),
+        initial: (now / 100).toStringAsFixed(now % 100 == 0 ? 0 : 2));
     if (value == null) return;
-    final rupees = double.tryParse(value);
-    if (rupees == null || rupees < 0) {
+    final paise = parseRupees(value);
+    if (paise == null) {
       if (mounted) showInfo(context, 'Enter a valid price in rupees.');
       return;
     }
     try {
       await widget.session.api
-          .menuItemUpdatePrice(item.id, (rupees * 100).round());
-      if (mounted) showInfo(context, '${item.name} price updated.');
+          .menuItemUpdatePrice(item.id, paise, variantId: size?.id);
+      if (mounted) showInfo(context, '$name price updated.');
       await _refresh();
     } catch (e) {
       if (mounted) showError(context, e);
@@ -202,11 +166,15 @@ class _OwnerMenuScreenState extends State<OwnerMenuScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return AsyncList<MenuItem>(
-      future: _future,
-      onRefresh: _refresh,
-      emptyMessage: 'No menu items yet.',
-      itemBuilder: (context, item) => Card(
+    return LiveView<List<MenuItem>>(
+      key: _view,
+      load: widget.session.api.menuItems,
+      builder: (context, items) =>
+          liveList(items, _row, empty: 'No menu items yet.'),
+    );
+  }
+
+  Widget _row(BuildContext context, MenuItem item) => Card(
         margin: const EdgeInsets.only(bottom: 10),
         child: ListTile(
           contentPadding:
@@ -220,7 +188,7 @@ class _OwnerMenuScreenState extends State<OwnerMenuScreen> {
               style: const TextStyle(
                   fontSize: 17, fontWeight: FontWeight.w600)),
           subtitle: Text(
-              '${item.category} • ${formatPaise(item.pricePaise)}'
+              '${item.category} • ${item.variants.isEmpty ? formatPaise(item.pricePaise) : item.variants.map((v) => '${v.name} ${formatPaise(v.pricePaise)}').join(', ')}'
               '${item.gstRateBp > 0 ? ' • GST ${item.gstRateBp / 100}%' : ''}'),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
             IconButton(
@@ -236,7 +204,5 @@ class _OwnerMenuScreenState extends State<OwnerMenuScreen> {
             ),
           ]),
         ),
-      ),
-    );
-  }
+      );
 }

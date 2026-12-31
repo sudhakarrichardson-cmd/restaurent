@@ -11,18 +11,23 @@ Design source of truth:
 (§8 architecture, §8.9 Supabase, §10A agents, §11 MCP tools, §18 readiness,
 §19 "Ruchi Counter" UI). Status: **Phase 0 close-out + vertical slice
 backend built** ("one restaurant, web order → kitchen → bill", §18.11) —
-see `docs/phase-0/close-out-and-slice.md`. No deploy, no hosted Supabase
-project, no real secrets yet (owner STOP steps in that doc).
+see `docs/phase-0/close-out-and-slice.md`. No deploy, no real secrets yet (owner STOP steps in that doc).
+
+**Start here:** [set up and test on a Windows PC](docs/local-setup-windows.md).
+Then the Dev server, then production:
+[server guide](docs/operations/self-hosted-supabase.md).
 
 ## Locked defaults (owner-approved 2026-12-28)
 
-- Hosted Supabase, region **ap-south-1** (Mumbai), for v1/pilot (D16).
+- **Self-hosted Supabase** on the owner's Dev and production VPS, shared with
+  other apps, in schemas of its own (owner, 2026-12-30; replaces D16). Setup,
+  backups and security: `docs/operations/self-hosted-supabase.md`.
 - **Android only** in v1 (Flutter); iOS later (D12). Customers use web /
   WhatsApp / Telegram — there is no customer app.
 - Backend **TypeScript on Node LTS**; agents reach data **only** through our
   MCP tools — never direct DB, never the Supabase MCP server, never a
   service-role key in app/web/agent (§8.9). Core itself connects as the
-  restricted `core_app` role with per-transaction `SET LOCAL` claims
+  restricted `restaurent_core` role with per-transaction `SET LOCAL` claims
   under forced RLS; `anon`/`authenticated` have no direct table grants;
   `service_role` is named background jobs only (security ADR §3).
 - Printer v1: **Bluetooth 80mm only**. Offline sync, online payment, and the
@@ -35,7 +40,7 @@ project, no real secrets yet (owner STOP steps in that doc).
 ## Structure
 
 ```
-apps/android/       Flutter owner/staff app (placeholder; SDK not on this VM)
+apps/android/       Flutter owner/staff app (owner, manager, cashier, chef, delivery)
 apps/web/           Customer web (+ minimal owner web later) — static hello now
 services/core-mcp/  Core tools API: the ONLY business writer (MCP transport later)
 services/agent/     Agent runtime: orchestrator + 8 specialists (Phase 2)
@@ -74,11 +79,11 @@ Backend runtime is plain ESM `.mjs`; `typescript` + `eslint` are pinned
 devDeps and the TS surface (`services/core-mcp/src/types.ts`, `server.ts`)
 is typechecked against `packages/contracts/types.d.ts`. With
 `CORE_APP_DATABASE_URL`/`DATABASE_URL` set, Core uses the `pg` driver
-against hosted Postgres instead of local PGlite (identical SQL; hosted
-setup is an owner STOP step — `docs/phase-0/close-out-and-slice.md`).
+against a real Postgres instead of local PGlite (identical SQL; setup is
+an owner STOP step — `docs/operations/self-hosted-supabase.md`).
 
-Android: Flutter SDK is **not installed on this VM**; `apps/android/`
-commands for the owner machine are in `apps/android/README.md`.
+Android: see `apps/android/README.md`. CI builds an installable test APK
+(artifact `staff-app-test-build`) on every pull request.
 
 ## Phase 0 vs the first slice
 
@@ -92,11 +97,40 @@ commands for the owner machine are in `apps/android/README.md`.
   employee, reservations, offline, wizard/billing, full console, MCP
   transport.
 
+- **Phase 1 (`0007_phase1_core.sql`):** GST invoices numbered at
+  acceptance, owner settings and module switches (`config_update`), staff
+  invites and suspension, activity list (`audit_list`), scheduled orders
+  released to the kitchen, request limits, web ordering hardening, full
+  staff app with Bluetooth printing. Not done: setup on the servers, a test
+  on a physical printer.
+- **Login codes (`0008_login_by_email.sql`):** `LOGIN_CODE_SENDER` picks
+  who sends them: `email`, `whatsapp`, `msg91` or `message_central`. Only
+  `email` is connected (any SMTP account). To try it locally with Zoho
+  ZeptoMail, put these in a git-ignored `.env` file in this folder and run
+  `npm run dev:core`:
+
+  ```
+  LOGIN_CODE_SENDER=email
+  SMTP_HOST=smtp.zeptomail.com
+  SMTP_PORT=465
+  SMTP_USER=emailapikey
+  SMTP_PASSWORD=
+  EMAIL_FROM=
+  DEMO_LOGIN_EMAIL=
+  ```
+
+  `SMTP_PASSWORD` is in ZeptoMail under the Agent's SMTP/API section, SMTP
+  tab. `EMAIL_FROM` must be on a domain verified in ZeptoMail.
+  `DEMO_LOGIN_EMAIL` is your own address, so the demo staff codes come to
+  you. Port 587 also works. The phone number stays the identity;
+  with email codes it is not itself verified. A code goes only to the
+  email saved on the account.
+
 ## Secrets
 
 Never commit real secrets. `.env.example` lists placeholder **names** only;
 real values live in the hosting provider's secret store / local `.env`
 (git-ignored). `service_role` key: named background jobs only, never
 request handling or app/web/agent. Core's DB login is the restricted
-`core_app` role; the activation-code pepper lives only in Core's secret
+`restaurent_core` role; the activation-code pepper lives only in Core's secret
 store.

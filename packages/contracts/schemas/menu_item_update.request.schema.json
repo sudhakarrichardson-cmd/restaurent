@@ -10,6 +10,11 @@
       "type": "string",
       "minLength": 1
     },
+    "variant_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The size whose price_paise changes. Required with price_paise when the item has sizes."
+    },
     "idempotency_key": {
       "$ref": "common.schema.json#/$defs/idempotency_key"
     },

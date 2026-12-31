@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
@@ -200,6 +202,8 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
       if (!mounted) return;
       showInfo(context,
           'Manual order ${result.orderNumber} ${result.state} · ${formatPaise(result.totalPaise)}');
+      widget.session.tick.value++;
+      unawaited(widget.session.kotPrinter.poll());
       // Fresh form + fresh idempotency key for the next entry.
       setState(() {
         _idempotencyKey = newUuid();
@@ -248,7 +252,7 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
         if (_isOwner && _branches.isNotEmpty) ...[
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
-            value: _branches.any((b) => b.id == _branchId)
+            initialValue: _branches.any((b) => b.id == _branchId)
                 ? _branchId
                 : _branches.first.id,
             decoration: const InputDecoration(labelText: 'Branch (owner)'),
@@ -308,7 +312,7 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
         ],
         const SizedBox(height: 12),
         DropdownButtonFormField<String?>(
-          value: _slotId,
+          initialValue: _slotId,
           decoration: const InputDecoration(labelText: 'When'),
           items: [
             const DropdownMenuItem(value: null, child: Text('ASAP')),
@@ -316,7 +320,7 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
               DropdownMenuItem(
                 value: s.id,
                 child: Text(
-                    '${s.startsAt}${s.session != null ? ' · ${s.session}' : ''}'),
+                    '${formatWhen(s.startsAt)}${s.session != null ? ' · ${s.session}' : ''}'),
               ),
           ],
           onChanged: (v) => setState(() => _slotId = v),
@@ -386,7 +390,7 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
           ]),
           if (line.qty > 0 && item.variants.isNotEmpty)
             DropdownButtonFormField<String?>(
-              value: line.variantId,
+              initialValue: line.variantId,
               decoration: const InputDecoration(labelText: 'Variant'),
               items: [
                 const DropdownMenuItem(value: null, child: Text('Regular')),

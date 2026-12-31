@@ -22,8 +22,8 @@ reviewer PASS, no secrets — push not yet done at time of writing).
 |---|---|---|
 | Repo README: locked defaults, structure, run commands, Phase 0 vs slice | `README.md` | Done |
 | Stack/repo ADR (B1): TypeScript/Node, Flutter Android, monorepo, MCP Streamable HTTP, environments | `docs/adr/0001-stack-and-repo.md` | Done; hello verified locally |
-| Security/auth/RLS ADR (B3): restricted `core_app` role, per-transaction claims, no direct app grants, OTP/DLT options, phone normalisation, activation-code HMAC design, confirmation tokens, Rule-7 controls | `docs/security/security-auth-adr.md` | Done (design); spike proof unrun |
-| Core SQL migration: 12 tables, RLS enabled+forced, grants (no DELETE, nothing to anon/authenticated, default-privileges revoke), composite tenant FKs, full order/payment enums + `orders.payment_state`, price-free chef / assigned-only delivery views, `item_cost` owner-only, SECURITY DEFINER chef/delivery/activation transition functions (`app_definer`) | `supabase/migrations/0001_phase0_core.sql` | Written, **unrun** |
+| Security/auth/RLS ADR (B3): restricted `restaurent_core` role, per-transaction claims, no direct app grants, OTP/DLT options, phone normalisation, activation-code HMAC design, confirmation tokens, Rule-7 controls | `docs/security/security-auth-adr.md` | Done (design); spike proof unrun |
+| Core SQL migration: 12 tables, RLS enabled+forced, grants (no DELETE, nothing to anon/authenticated, default-privileges revoke), composite tenant FKs, full order/payment enums + `orders.payment_state`, price-free chef / assigned-only delivery views, `item_cost` owner-only, SECURITY DEFINER chef/delivery/activation transition functions (`restaurent_definer`) | `supabase/migrations/0001_phase0_core.sql` | Written, **unrun** |
 | RLS isolation test suite + disposable-DB runner (refuses hosted URLs) | `supabase/tests/rls_isolation_test.sql`, `supabase/tests/run_rls_tests.sh` | Written, **unrun** |
 | Money/GST spec (B4): integer paise, inclusive-GST extraction, CGST/SGST odd-paise rule, calculation order, discounts, delivery, refunds/credit notes, worked examples E1–E9, CA open items | `docs/money/money-gst-spec.md` | Done; examples unit-tested; CA check pending |
 | State machines: order / payment / scheduled-slot / reservation transition tables with actors, timeouts, cancel/refund interaction | `docs/state-machines/state-machines.md` | Done; guard-tested |
@@ -133,7 +133,7 @@ Owner-approved 2026-12-28 unless noted:
   except code length, see §6 item 8.
 - **D17 defaults taken in ADRs:** TypeScript/Node backend, Flutter Android
   only (iOS later, D12), monorepo, MCP Streamable HTTP, restricted
-  `core_app` DB role with per-transaction claims, no direct app grants,
+  `restaurent_core` DB role with per-transaction claims, no direct app grants,
   idempotency retention ≥90 days + in-flight lock, confirmation tokens
   (5-min, single-use, actor+tool+payload bound).
 - **D3 (part) proposed, not closed:** shared-WhatsApp routing by deep-link
@@ -281,7 +281,7 @@ Fixes applied after the Phase 0 reviewer verdict (no push, no secrets):
 
 - **Security-model contradiction removed:** ADR 0001, operations doc,
   core-mcp README, root README now match the security ADR — restricted
-  `core_app` role + per-transaction `SET LOCAL` claims, forced RLS, no
+  `restaurent_core` role + per-transaction `SET LOCAL` claims, forced RLS, no
   direct `anon`/`authenticated` table grants, `service_role` named
   background jobs only. `.env.example` labels jobs-only service role and
   adds `CORE_APP_DATABASE_URL`, `MIGRATION_DATABASE_URL`, activation
@@ -296,7 +296,7 @@ Fixes applied after the Phase 0 reviewer verdict (no push, no secrets):
   transition functions (`chef_update_order_state`,
   `delivery_update_order_state`, `chef_set_item_availability`, plus
   activation `reserve/redeem_activation_code`) owned by NOLOGIN
-  `app_definer`, claim + allowed-transition + reason checks inside;
+  `restaurent_definer`, claim + allowed-transition + reason checks inside;
   direct chef/delivery/preauth UPDATE policies removed. RLS suite gained
   positive-update assertions (assigned delivery flow incl.
   `delivery_failed` access kept then ended at delivered, chef KOT flow,

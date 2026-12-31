@@ -120,7 +120,7 @@ test("OTP: wrong code and expired code are refused; roles resolve from membershi
   assert.equal(wrong.body.error.code, "OTP_INVALID");
 
   await db.withAdmin((q) => q(
-    "UPDATE public.otp_challenge SET expires_at = now() - interval '1 minute' WHERE phone_e164 = $1",
+    "UPDATE restaurent.otp_challenge SET expires_at = now() - interval '1 minute' WHERE phone_e164 = $1",
     [phone],
   ));
   const expired = await call("/api/auth/otp/verify", {
@@ -261,7 +261,7 @@ test("duplicate idempotency key replays one order; different payload conflicts",
   assert.equal(conflict.body.error.code, "IDEMPOTENCY_CONFLICT");
 
   const rows = await db.query(
-    "SELECT count(*)::int AS n FROM public.orders WHERE idempotency_key = $1", [key]);
+    "SELECT count(*)::int AS n FROM restaurent.orders WHERE idempotency_key = $1", [key]);
   assert.equal(rows[0].n, 1);
 });
 
@@ -269,7 +269,7 @@ test("slot race: last seat wins, loser gets SLOT_FULL; cancel releases the seat"
   const slotId = randomUUID();
   const starts = new Date(Date.now() + 3 * 60 * 60_000);
   await db.withAdmin((q) => q(
-    `INSERT INTO public.slot (id, tenant_id, branch_id, starts_at, ends_at, capacity, cutoff_minutes)
+    `INSERT INTO restaurent.slot (id, tenant_id, branch_id, starts_at, ends_at, capacity, cutoff_minutes)
      VALUES ($1,$2,$3,$4,$5,1,30)`,
     [slotId, seed.tenantId, seed.branchId, starts.toISOString(),
      new Date(starts.getTime() + 30 * 60_000).toISOString()],
@@ -312,9 +312,21 @@ test("cancel window: fresh customer cancel ok, stale cancel refused, staff can c
   assert.equal(cancelled.body.data.state, "cancelled");
   assert.equal(cancelled.body.data.paymentState, "void");
 
+  // Accepted, but not cooking yet: still the customer's choice.
+  const early = (await placeDelivery(tokens.customer, [{ itemId: vada.id, qty: 2 }])).body.data.orderId;
+  await tool("order_accept", { orderId: early }, tokens.cashier);
+  assert.equal((await tool("order_cancel_request", { orderId: early }, tokens.customer))
+    .body.data?.state, "cancelled");
+  const cooking = (await placeDelivery(tokens.customer, [{ itemId: vada.id, qty: 2 }])).body.data.orderId;
+  await tool("order_accept", { orderId: cooking }, tokens.cashier);
+  await tool("order_kitchen_update", { orderId: cooking, state: "preparing" }, tokens.chef);
+  const late = await tool("order_cancel_request", { orderId: cooking }, tokens.customer);
+  assert.equal(late.body.error.code, "STATE_CONFLICT");
+  assert.match(late.body.error.message, /call the restaurant/);
+
   const stale = await placeDelivery(tokens.customer, [{ itemId: vada.id, qty: 2 }]);
   await db.withAdmin((q) => q(
-    "UPDATE public.orders SET created_at = now() - interval '60 minutes' WHERE id = $1",
+    "UPDATE restaurent.orders SET created_at = now() - interval '60 minutes' WHERE id = $1",
     [stale.body.data.orderId],
   ));
   const refused = await tool("order_cancel_request",
@@ -360,16 +372,16 @@ test("cross-tenant denial: other tenant sees nothing of the demo tenant", async 
   const tenantB = randomUUID();
   const branchB = randomUUID();
   await db.withAdmin(async (q) => {
-    await q("INSERT INTO public.tenant (id, slug, display_name, status) VALUES ($1,'other-tenant','Other','active')", [tenantB]);
-    await q("INSERT INTO public.branch (id, tenant_id, name) VALUES ($1,$2,'B Main')", [branchB, tenantB]);
+    await q("INSERT INTO restaurent.tenant (id, slug, display_name, status) VALUES ($1,'other-tenant','Other','active')", [tenantB]);
+    await q("INSERT INTO restaurent.branch (id, tenant_id, name) VALUES ($1,$2,'B Main')", [branchB, tenantB]);
     await q(
-      `INSERT INTO public.tenant_config (tenant_id, public_config, staff_config, owner_config)
+      `INSERT INTO restaurent.tenant_config (tenant_id, public_config, staff_config, owner_config)
        VALUES ($1, '{"name":"Other","slug":"other-tenant"}'::jsonb, '{}'::jsonb, '{}'::jsonb)`, [tenantB]);
     await q(
-      `INSERT INTO public.membership (tenant_id, branch_id, user_id, phone_e164, role)
+      `INSERT INTO restaurent.membership (tenant_id, branch_id, user_id, phone_e164, role)
        VALUES ($1,NULL,$2,'+919000000201','owner')`, [tenantB, randomUUID()]);
     await q(
-      `INSERT INTO public.menu_item (tenant_id, name, price_paise) VALUES ($1,'B Only Item',10000)`,
+      `INSERT INTO restaurent.menu_item (tenant_id, name, price_paise) VALUES ($1,'B Only Item',10000)`,
       [tenantB]);
   });
   const req = await call("/api/auth/otp/request", { phone: "+919000000201", tenantSlug: "other-tenant" });
@@ -489,6 +501,19 @@ test("menu admin: owner creates/updates, staff refused, snapshot prices frozen",
   });
   assert.equal(quote.body.data.quote.grand_total_paise, 12900);
 
+  // An item with sizes: the size is what the customer pays.
+  const vague = await tool("menu_item_update", { itemId: (await menuItem("Masala Dosa")).id, pricePaise: 100 }, tokens.owner);
+  assert.equal(vague.body.error.code, "VALIDATION_ERROR");
+  const dosa = await menuItem("Masala Dosa");
+  const ghee = dosa.variants.find((v) => v.name === "Ghee Roast");
+  const priced = async () => (await tool("cart_quote", { tenantSlug: seed.tenantSlug,
+    orderType: "takeaway", lines: [{ itemId: dosa.id, variantId: ghee.id, qty: 1 }] }))
+    .body.data.quote.grand_total_paise;
+  await tool("menu_item_update", { itemId: dosa.id, variantId: ghee.id, pricePaise: 16900 }, tokens.owner);
+  assert.equal(await priced(), 16900);
+  assert.equal((await menuItem("Masala Dosa")).pricePaise, 12900, "lowest size price");
+  await tool("menu_item_update", { itemId: dosa.id, variantId: ghee.id, pricePaise: 15900 }, tokens.owner);
+
   // Chef sold-out toggle, then ordering the item fails OUT_OF_STOCK.
   const off = await tool("menu_item_availability_set",
     { itemId, isAvailable: false }, tokens.chef);
@@ -518,7 +543,7 @@ test("takeaway flow ends in picked_up; audit log records writes", async () => {
   assert.equal(picked.body.data.state, "picked_up");
 
   const auditRows = await db.query(
-    "SELECT action FROM public.audit_log WHERE entity_id = $1 OR detail->>'orderId' = $2",
+    "SELECT action FROM restaurent.audit_log WHERE entity_id = $1 OR detail->>'orderId' = $2",
     [orderId, orderId],
   );
   const actions = auditRows.map((r) => r.action);
@@ -530,26 +555,26 @@ test("takeaway flow ends in picked_up; audit log records writes", async () => {
 test("RLS direct: chef/delivery have no base-table order access; item_cost owner-only; anon denied", async () => {
   const chefOrders = await db.withClaims(
     { tenantId: seed.tenantId, branchId: seed.branchId, role: "chef", actorId: seed.memberships.chef },
-    (q) => q("SELECT count(*)::int AS n FROM public.orders"),
+    (q) => q("SELECT count(*)::int AS n FROM restaurent.orders"),
   );
   assert.equal(chefOrders[0].n, 0);
 
   const cashierCost = await db.withClaims(
     { tenantId: seed.tenantId, branchId: seed.branchId, role: "cashier", actorId: seed.memberships.cashier },
-    (q) => q("SELECT count(*)::int AS n FROM public.item_cost"),
+    (q) => q("SELECT count(*)::int AS n FROM restaurent.item_cost"),
   );
   assert.equal(cashierCost[0].n, 0);
 
   const ownerCost = await db.withClaims(
     { tenantId: seed.tenantId, role: "owner", actorId: seed.memberships.owner },
-    (q) => q("SELECT count(*)::int AS n FROM public.item_cost"),
+    (q) => q("SELECT count(*)::int AS n FROM restaurent.item_cost"),
   );
   assert.ok(ownerCost[0].n >= 2);
 
   await assert.rejects(
     db.withAdmin(async (q) => {
       await q("SET LOCAL ROLE anon");
-      return q("SELECT * FROM public.menu_item LIMIT 1");
+      return q("SELECT * FROM restaurent.menu_item LIMIT 1");
     }),
     /permission denied/i,
   );

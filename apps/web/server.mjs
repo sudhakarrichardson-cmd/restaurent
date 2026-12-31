@@ -3,7 +3,7 @@
 //   WEB_PORT (default 8080)   CORE_URL (default http://localhost:8787)
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, normalize, extname, sep } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -13,7 +13,14 @@ const MIME = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=u
   ".jpg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon",
   ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8" };
 const SECURITY = { "x-content-type-options": "nosniff", "referrer-policy": "same-origin",
-  "x-frame-options": "SAMEORIGIN" };
+  "x-frame-options": "DENY",
+  // Scripts only from this origin, so injected markup cannot run code and
+  // read the login token. Restaurants may host logos and dish photos
+  // elsewhere, hence https: for images.
+  "content-security-policy": "default-src 'self'; script-src 'self'; "
+    + "style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; "
+    + "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" };
+const MAX_BODY_BYTES = 1_000_000; // same limit as Core
 
 function sendJson(res, status, obj) {
   res.writeHead(status, { "content-type": "application/json", ...SECURITY });
@@ -23,9 +30,20 @@ function sendJson(res, status, obj) {
 async function proxy(req, res, coreUrl) {
   const target = new URL(req.url, coreUrl);
   const chunks = [];
-  for await (const c of req) chunks.push(c);
+  let size = 0;
+  for await (const c of req) {
+    size += c.length;
+    if (size > MAX_BODY_BYTES)
+      return sendJson(res, 413, { ok: false,
+        error: { code: "VALIDATION_ERROR", message: "request body too large" } });
+    chunks.push(c);
+  }
   const body = Buffer.concat(chunks);
-  const headers = { "content-type": req.headers["content-type"] || "application/json" };
+  // Core rate-limits per address, so tell it who is calling. Our entry goes
+  // last; run Core with CORE_TRUSTED_PROXIES=1 (plus one per load balancer).
+  const forwarded = [req.headers["x-forwarded-for"], req.socket.remoteAddress];
+  const headers = { "content-type": req.headers["content-type"] || "application/json",
+    "x-forwarded-for": forwarded.filter(Boolean).join(", ") };
   if (req.headers.authorization) headers.authorization = req.headers.authorization;
   let upstream;
   try {
@@ -33,9 +51,11 @@ async function proxy(req, res, coreUrl) {
       body: ["GET", "HEAD"].includes(req.method) ? undefined : body,
       signal: AbortSignal.timeout(15000) });
   } catch (e) {
-    // Envelope-shaped 502 so the UI can show a plain error / fall back to SAMPLE.
+    // The internal address and cause go to our log, never to the browser.
+    console.error(JSON.stringify({ level: "error", service: "web", msg: "core unreachable",
+      coreUrl, cause: e.cause?.code || e.message }));
     return sendJson(res, 502, { ok: false, data: null,
-      error: { code: "CORE_UNREACHABLE", message: `Core API unreachable at ${coreUrl}: ${e.cause?.code || e.message}` } });
+      error: { code: "CORE_UNREACHABLE", message: "The restaurant system is not reachable right now" } });
   }
   const buf = Buffer.from(await upstream.arrayBuffer());
   res.writeHead(upstream.status, {
@@ -51,7 +71,7 @@ export function createWebServer({ coreUrl = process.env.CORE_URL || "http://loca
       const url = new URL(req.url, "http://localhost");
       const path = decodeURIComponent(url.pathname);
       if (path === "/health")
-        return sendJson(res, 200, { status: "ok", service: "web", coreUrl });
+        return sendJson(res, 200, { status: "ok", service: "web" });
       if (path.startsWith("/api/")) return await proxy(req, res, coreUrl);
       if (req.method !== "GET" && req.method !== "HEAD")
         return sendJson(res, 405, { ok: false, error: { code: "METHOD_NOT_ALLOWED", message: req.method } });
@@ -73,12 +93,15 @@ export function createWebServer({ coreUrl = process.env.CORE_URL || "http://loca
         ...SECURITY });
       res.end(req.method === "HEAD" ? undefined : data);
     } catch (e) {
-      sendJson(res, 500, { ok: false, error: { code: "WEB_ERROR", message: String(e?.message || e) } });
+      if (e instanceof URIError)
+        return sendJson(res, 400, { ok: false, error: { code: "VALIDATION_ERROR", message: "bad address" } });
+      console.error(JSON.stringify({ level: "error", service: "web", msg: String(e?.stack || e) }));
+      sendJson(res, 500, { ok: false, error: { code: "WEB_ERROR", message: "internal error" } });
     }
   });
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const port = Number(process.env.WEB_PORT || process.env.PORT || 8080);
   const coreUrl = process.env.CORE_URL || "http://localhost:8787";
   createWebServer({ coreUrl }).listen(port, () =>

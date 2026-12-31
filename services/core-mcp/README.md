@@ -39,16 +39,17 @@ hosted, same SQL), `src/seed.mjs` (fictional demo tenant), `src/types.ts`
 - **Auth:** phone OTP (HMAC-stored challenges) → Core-signed bearer token;
   tenant/branch/role resolved server-side from membership/customer tables,
   never from request arguments; bought-price/margin owner-only (§18.7).
-  Supabase Auth JWT verification replaces the Core token when hosted auth
-  is adopted.
-- **Data:** hosted Supabase Postgres (ap-south-1), RLS enabled + forced.
-  Core connects as the restricted **`core_app`** role (no `BYPASSRLS`, not
+  Supabase Auth JWT verification replaces the Core token when Supabase
+  Auth is adopted.
+- **Data:** self-hosted Supabase Postgres, schemas `restaurent` and
+  `restaurent_app`, RLS enabled + forced.
+  Core connects as the restricted **`restaurent_core`** role (no `BYPASSRLS`, not
   table owner) and sets tenant/branch/actor/role claims per transaction
   with `SET LOCAL`; app/web/agent hold no DB credential and
   `anon`/`authenticated` have **no direct table grants** (security ADR
   D-SEC-1/D-SEC-2). The `service_role` key is **named background jobs
   only** (security ADR §3) — never request handling in this service.
   Migrations are plain SQL in `supabase/migrations/`, applied by
-  `db.mjs` `migrate()` with `public.schema_migrations` tracking (only
+  `db.mjs` `migrate()` with `restaurent.schema_migrations` tracking (only
   unapplied files run; pre-tracking DBs adopted via marker objects;
   applied files immutable — see `docs/phase-0/close-out-and-slice.md`).

@@ -530,6 +530,8 @@ test('slice write tools: menu create/update/availability, staff invite, queue', 
 
   valid('menu_item_update.request.schema.json',
     { item_id: 'itm_dosa', idempotency_key: UUID, price_paise: 9500 });
+  valid('menu_item_update.request.schema.json',
+    { item_id: 'itm_dosa', variant_id: 'var_ghee', idempotency_key: UUID, price_paise: 9500 });
   invalid('menu_item_update.request.schema.json',
     { item_id: 'itm_dosa', idempotency_key: UUID, supplier_rate_paise: 3800 },
     'menu update cannot carry supplier rate');

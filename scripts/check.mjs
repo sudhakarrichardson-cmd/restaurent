@@ -2,11 +2,12 @@
 // (node --check), JSON parse, basic YAML sanity, secret-pattern tripwire.
 // (typescript + eslint are pinned devDeps since Phase 0 close-out;
 // `npm run typecheck` is real tsc, `npm run lint` is real ESLint + this.)
+import { fileURLToPath } from "node:url";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, extname } from "node:path";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const skip = new Set(["node_modules", ".git", "build", "dist", ".local", ".cache"]);
 const files = [];
 (function walk(dir) {

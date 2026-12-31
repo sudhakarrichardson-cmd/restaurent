@@ -1,17 +1,17 @@
 // RLS isolation suite runner (npm run test:rls).
 //
-// Applies migrations 0001+0002+0003 to a fresh in-process PGlite (real Postgres
-// WASM, pgcrypto contrib) and runs supabase/tests/rls_isolation_test.sql
+// Applies every migration to a fresh in-process PGlite (real Postgres
+// WASM) and runs supabase/tests/rls_isolation_test.sql
 // statement-by-statement — the same way psql would. (Sending the whole
 // file as one simple-query string would wrap it in one implicit
 // transaction, so its BEGIN/ROLLBACK blocks would roll back the seed.)
 // Any failed assertion RAISEs and this script exits non-zero.
 //
 // With DATABASE_URL set it instead runs against that Postgres (must be a
-// disposable DB where the login can SET ROLE core_app/anon and seed rows).
+// disposable DB where the login can SET ROLE restaurent_core/anon and seed rows).
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createDb } from "../services/core-mcp/src/db.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -67,6 +67,11 @@ export function splitSql(sql) {
 }
 
 async function main() {
+  // The suite writes and deletes rows: never on a server's database.
+  const url = process.env.CORE_APP_DATABASE_URL ?? process.env.DATABASE_URL;
+  if (url && !["localhost", "127.0.0.1"].includes(new URL(url).hostname)) {
+    throw new Error("test:rls runs only against a disposable database on this machine");
+  }
   const db = await createDb();
   console.log(`test:rls backend=${db.kind}`);
   const migrations = await db.migrate();
@@ -96,7 +101,7 @@ async function main() {
   await db.close();
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   main().catch((err) => {
     console.error(err);
     process.exit(1);

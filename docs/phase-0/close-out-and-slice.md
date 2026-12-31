@@ -3,7 +3,7 @@
 Status: backend slice built and tested locally (2026-12-28). "One
 restaurant, web order → kitchen → bill" (§18.11) runs end-to-end against
 real Postgres with forced RLS. No external signup, spending, or secrets
-were used; hosted Supabase setup remains an owner STOP step (below).
+were used; Supabase setup remains an owner STOP step (below).
 
 ## Run it (local demo, zero external services)
 
@@ -134,24 +134,24 @@ price stays in owner-only `item_cost`).
   views crashed persistent `PGLITE_DATA_DIR` restarts, 42P16). A
   pre-tracking DB (schema present, no tracking rows) is adopted via
   per-migration marker objects (`public.tenant`, `public.menu_session`,
-  `app.record_payment_amount(uuid, bigint)`), prefix only, then the rest
+  `restaurent_app.record_payment_amount(uuid, bigint)`), prefix only, then the rest
   apply normally. Applied files are immutable: checksum mismatch fails
   boot (add a new migration, or wipe the local PGlite dir). New
   migrations: transactional DDL only, exactly one outer `BEGIN;`/`COMMIT;`
   pair (runner strips it and wraps body + tracking insert atomically).
-  `schema_migrations` has no grants to `core_app`/`anon`/`authenticated`/
+  `schema_migrations` has no grants to `restaurent_core`/`anon`/`authenticated`/
   PUBLIC. Regression tests: `tests/migrations.test.mjs`.
 - Security model unchanged from 0001: Core connects as restricted
-  `core_app` (NOBYPASSRLS), `SET LOCAL ROLE core_app` + `app.*` claims per
+  `restaurent_core` (NOBYPASSRLS), `SET LOCAL ROLE restaurent_core` + `app.*` claims per
   transaction, RLS enabled + **forced** on every table, no grants to
-  `anon`/`authenticated`/PUBLIC, no DELETE for `core_app`, bought price
+  `anon`/`authenticated`/PUBLIC, no DELETE for `restaurent_core`, bought price
   only in `item_cost` (owner-only), chef price-free view, delivery
   assigned-only view.
-- Local/tests: **PGlite** (`@electric-sql/pglite` + pgcrypto contrib) —
+- Local/tests: **PGlite** (`@electric-sql/pglite`) —
   real Postgres WASM in-process, same SQL. Hosted/any Postgres: set
   `CORE_APP_DATABASE_URL` (or `DATABASE_URL`) and the `pg` driver is used
   with identical queries. Auto-migrate/auto-seed happen only for PGlite
-  (or `RUN_MIGRATIONS=1`); a hosted `core_app` login has no DDL rights by
+  (or `RUN_MIGRATIONS=1`); a hosted `restaurent_core` login has no DDL rights by
   design, so migrations run through the migration-owner path.
 
 ## Tests / checks
@@ -181,43 +181,22 @@ denial, activation/invite redeem + reuse, menu admin + snapshot freeze,
 takeaway pickup + audit rows, direct RLS checks (chef base-table 0 rows,
 `item_cost` owner-only, `anon` permission denied).
 
-## Hosted Supabase — owner setup steps (STOP: not done, needs approval)
+## Supabase — owner setup steps (STOP: not done, needs approval)
 
-Nothing below has been done. No project was created and no keys exist.
-
-1. Owner approves creating the hosted Supabase project (region
-   **ap-south-1**, D16) and the plan/spend.
-2. Create project; record project ref. Keep `service_role` key in the
-   secret store for named background jobs only — never in app/web/agent
-   or Core request handling.
-3. Apply migrations as the migration owner (Supabase SQL editor / CLI /
-   CI migration step): `0001`, `0002`, then `0003`, in order. (If Core
-   later boots with `RUN_MIGRATIONS=1` as the migration owner, its
-   `schema_migrations` tracking adopts 0001–0003 via marker objects
-   instead of replaying them.) Verify role creation
-   (`core_app`, `app_definer` NOLOGIN NOBYPASSRLS) succeeded; if hosted
-   privileges reject parts, provision via the approved ops path with the
-   same attributes — never weaken to `service_role` for requests.
-4. Enable `core_app` login with a secret-store password; set
-   `CORE_APP_DATABASE_URL` in Core's environment only.
-5. Set Core secrets: `CORE_TOKEN_SECRET`, `ACTIVATION_CODE_PEPPER`
-   (required — dev defaults exist only under explicit `ALLOW_DEV_AUTH=1`,
-   which must never be set in a deployed environment),
-   `NODE_ENV=production`, `CORE_CORS_ORIGINS` for the web origin.
-6. Run `DATABASE_URL=<disposable-or-staging> npm run test:rls` against a
-   staging/disposable database (the suite seeds/deletes its own tenants;
-   never point it at production data).
-7. Provision the first real tenant (provisioning job / manual SQL as
-   migration owner: tenant + branch + config + owner activation code),
-   then the owner redeems the code in the app.
-8. OTP provider + DLT/template paperwork before real customer OTPs
-   (devOtp path is `ALLOW_DEV_AUTH=1` local-demo only).
+The owner chose self-hosted Supabase on 2026-12-30. Steps, backups, updates and
+security: `docs/operations/self-hosted-supabase.md`. Nothing has been run on a
+server. **Without a login code sender nobody, staff included, can log in to a
+deployed Core** (`LOGIN_CODES_OFF`); a bad setting stops Core at startup.
+`whatsapp`, `msg91` and `message_central` are reserved names and not connected;
+SMS also needs DLT paperwork. Staff need an email saved (`staff_update
+{email}`, or typed at activation). A customer first created by a phone order
+has none, so cannot use email login until one is saved; there is no screen for
+that yet. There is also no command yet to create a real restaurant.
 
 ## Unrun / known gaps
 
-- Hosted Supabase apply + `pg` driver path against a real server: unrun
-  (no server on this VM; PGlite runs the identical SQL, and the RLS suite
-  passes there). CI on GitHub: unrun (push is the owner's/parent's step).
+- The servers: unrun. All migrations, Core and a restore pass on Supabase's
+  own Postgres image (17 and 15) beside another app's tables.
 - MCP Streamable HTTP transport (`POST /mcp`): 501 by design; agent
   runtime must use `/api/tools` until the MCP SDK phase.
 - OTP delivery provider, WhatsApp/Telegram gateways, online payment,

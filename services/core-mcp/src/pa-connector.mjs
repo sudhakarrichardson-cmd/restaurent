@@ -17,7 +17,7 @@
 // owner_config.pa_connector { app_id, secret_env, branch_id?,
 // service_pincodes?, rate_limit_per_minute? }; secret_env is the NAME of
 // a server env var (must match PA_*), never a secret value. app_id ->
-// tenant/branch mapping is resolved server-side (app.pa_resolve_app);
+// tenant/branch mapping is resolved server-side (restaurent_app.pa_resolve_app);
 // request fields can never assert tenant/branch/role.
 //
 // Authenticated requests run as claim role 'pa' (migration 0004): RLS
@@ -108,7 +108,7 @@ function paActorId(appId) {
 async function resolveApp(db, appId) {
   if (!appId || typeof appId !== "string" || appId.length > 128) throw unauthenticated();
   const rows = await db.withClaims({ role: "preauth" }, (q) =>
-    q("SELECT * FROM app.pa_resolve_app($1)", [appId]));
+    q("SELECT * FROM restaurent_app.pa_resolve_app($1)", [appId]));
   if (!rows.length) throw unauthenticated(); // unknown app_id == wrong secret
   if (rows.length > 1) {
     // Duplicate app_id across tenants: migration 0006's unique index
@@ -297,7 +297,7 @@ async function resolveSlotId(q, actor, input) {
     throw validationError("scheduled_for must be an ISO timestamp");
   }
   const rows = await q(
-    `SELECT id FROM public.slot
+    `SELECT id FROM restaurent.slot
       WHERE tenant_id = $1 AND branch_id = $2 AND starts_at = $3 AND status = 'open'
       ORDER BY created_at LIMIT 1`,
     [actor.tenantId, actor.branchId, when.toISOString()],
@@ -323,14 +323,14 @@ async function checkAvailability(db, actor, app, input) {
 
   return withActor(db, actor, async (q) => {
     const items = await q(
-      "SELECT * FROM public.menu_item WHERE tenant_id = $1 AND status = 'active'",
+      "SELECT * FROM restaurent.menu_item WHERE tenant_id = $1 AND status = 'active'",
       [actor.tenantId]);
     const byId = new Map(items.map((i) => [i.id, i]));
     const byName = new Map(items.map((i) => [i.name.trim().toLowerCase(), i]));
     const variants = await q(
-      "SELECT * FROM public.menu_variant WHERE tenant_id = $1", [actor.tenantId]);
+      "SELECT * FROM restaurent.menu_variant WHERE tenant_id = $1", [actor.tenantId]);
     const addons = await q(
-      "SELECT * FROM public.menu_addon WHERE tenant_id = $1", [actor.tenantId]);
+      "SELECT * FROM restaurent.menu_addon WHERE tenant_id = $1", [actor.tenantId]);
     const variantById = new Map(variants.map((v) => [v.id, v]));
     const addonById = new Map(addons.map((a) => [a.id, a]));
 
@@ -407,7 +407,7 @@ async function checkAvailability(db, actor, app, input) {
     const slotId = await resolveSlotId(q, actor, input);
     if (slotId) {
       const rows = await q(
-        "SELECT * FROM public.slot WHERE tenant_id = $1 AND branch_id = $2 AND id = $3",
+        "SELECT * FROM restaurent.slot WHERE tenant_id = $1 AND branch_id = $2 AND id = $3",
         [actor.tenantId, actor.branchId, slotId]);
       if (!rows.length) throw new ApiError("SLOT_NOT_FOUND", "slot not found", 404);
       const s = rows[0];
@@ -481,11 +481,11 @@ async function placeOrder(db, actor, app, input) {
   // here we only translate identity.
   const resolved = await withActor(db, actor, async (q) => {
     const items = await q(
-      "SELECT id, name FROM public.menu_item WHERE tenant_id = $1 AND status = 'active'",
+      "SELECT id, name FROM restaurent.menu_item WHERE tenant_id = $1 AND status = 'active'",
       [actor.tenantId]);
     const byName = new Map(items.map((i) => [i.name.trim().toLowerCase(), i.id]));
     const variants = await q(
-      "SELECT id, menu_item_id, name FROM public.menu_variant WHERE tenant_id = $1",
+      "SELECT id, menu_item_id, name FROM restaurent.menu_variant WHERE tenant_id = $1",
       [actor.tenantId]);
     const slotId = await resolveSlotId(q, actor, input);
     const lines = requested.map((line) => {
@@ -506,7 +506,7 @@ async function placeOrder(db, actor, app, input) {
       return { itemId, variantId, addonIds: line.addonIds, qty: line.qty, note: line.note };
     });
     const customerRows = await q(
-      "SELECT app.pa_upsert_customer($1, $2) AS customer_id", [phone, customerName]);
+      "SELECT restaurent_app.pa_upsert_customer($1, $2) AS customer_id", [phone, customerName]);
     return { lines, slotId, customerId: customerRows[0].customer_id };
   });
 
@@ -574,7 +574,7 @@ async function resolvePaOrderId(q, actor, input) {
       throw validationError("pa_request_id must be a string");
     }
     const rows = await q(
-      `SELECT order_id FROM public.idempotency_record
+      `SELECT order_id FROM restaurent.idempotency_record
         WHERE tenant_id = $1 AND actor_key = $2 AND idempotency_key = $3
           AND order_id IS NOT NULL`,
       [actor.tenantId, actor.actorId, paRequestId]);
