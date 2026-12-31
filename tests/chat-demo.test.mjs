@@ -114,7 +114,7 @@ test("what nobody may get: sales for staff, margin, a rupee-one menu, another di
   assert.doesNotMatch(all(out), /₹1\b(?!\d)/);
   out = await say("new_customer", "chicken curry undha? pizza?");
   assert.match(all(out), /మా మెనూలో లేదు/);
-  assert.match(all(await say("cashier", "salary details")), /ఇంకా మొదలుకాలేదు/);
+  assert.match(all(await say("cashier", "salary details")), /పని గంటలు మాత్రమే/);
 });
 
 test("a guest on Telegram: which dish, then number, address, zone and order", async () => {

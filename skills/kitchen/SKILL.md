@@ -1,14 +1,15 @@
 ---
 name: kitchen
 title: "3 Kitchen Ops"
-tools: order_queue, kot_list, kitchen_menu, menu_item_availability_set, order_accept, order_reject, order_kitchen_update
+tools: order_queue, kot_list, kitchen_menu, menu_item_availability_set, order_accept, order_reject, order_kitchen_update, report_prep, reservation_list, reservation_update, get_tenant_config
 ---
 
 # 3 Kitchen Ops
 
-For cashier and manager: waiting orders, accept, reject with a reason. For
-the chef: kitchen tickets, cooking or ready, sold out. No price ever appears
-in anything said to the chef.
+For cashier, manager and owner: waiting orders, accept, reject with a reason,
+and table bookings. For the chef: kitchen tickets, cooking or ready, sold out.
+For all of them: what is booked for later. No price ever appears in anything
+said to the chef.
 
 ## Rules for every agent
 

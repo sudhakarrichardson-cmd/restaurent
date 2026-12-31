@@ -308,7 +308,63 @@ async function settingsChange(db, actor, input) {
     : [{ field: group, before: null, after: value }])) };
 }
 
+// ------------------------------------------- stock, staff and bookings ------
+// Bought prices never enter a chat, not even the owner's own.
+const stockOut = (i) => ({ id: i.id, name: i.name, unit: i.unit, qty: i.qty, lowStockLevel: i.lowStockLevel, low: i.low });
+const purchaseOut = (p) => ({ id: p.id, poNumber: p.poNumber, state: p.state, supplier: p.supplierName,
+  lines: p.lines.map((l) => ({ name: l.name, unit: l.unit, qty: l.qty, receivedQty: l.receivedQty })) });
+const bookingOut = (r) => ({ id: r.id, number: r.number, state: r.state, name: r.name, partySize: r.partySize,
+  startsAt: r.startsAt, tables: r.tables, note: r.note });
+
+async function stockChange(db, actor, input) {
+  const { items } = await TOOLS.stock_list(db, actor);
+  const item = items.find((i) => i.id === input.stockItemId);
+  if (!item) throw new ApiError("NOT_FOUND", "stock item not found", 404);
+  const after = { in: item.qty + input.qty, count: input.qty }[input.kind] ?? item.qty - input.qty;
+  return { stock: item.name, unit: item.unit, kind: input.kind, qty: input.qty, before: item.qty,
+    after: Math.round(after * 1000) / 1000, reason: input.reason ?? null };
+}
+async function purchaseStep(db, actor, input) {
+  const { purchaseOrders } = await TOOLS.purchase_order_list(db, actor);
+  const po = purchaseOrders.find((p) => p.id === input.purchaseOrderId);
+  if (!po) throw new ApiError("NOT_FOUND", "purchase order not found", 404);
+  const { id: _id, ...shown } = purchaseOut(po);
+  return shown;
+}
+async function lowStockDraft(db, actor) {
+  const { items } = await TOOLS.stock_list(db, actor, { lowOnly: true });
+  const lines = items.filter((i) => i.onOrderQty === 0).map((i) => ({ name: i.name, unit: i.unit, qty: i.buyQty }));
+  if (!lines.length) throw new ApiError("STATE_CONFLICT", "nothing is low, or it is already ordered", 409, { code: "NOTHING_LOW" });
+  return { lines };
+}
+async function clockStep(db, actor, input) {
+  const { atWork } = await TOOLS.my_work(db, actor);
+  return { clock: input.action, atWork };
+}
+async function taskStep(db, actor, input) {
+  const { tasks } = await TOOLS.task_list(db, actor, { openOnly: true });
+  const task = tasks.find((x) => x.id === input.taskId);
+  if (!task) throw new ApiError("NOT_FOUND", "task not found", 404);
+  return { task: task.title, to: input.state };
+}
+async function newBooking(db, actor, input) {
+  const { times, maxParty } = await TOOLS.reservation_availability(db, actor, {
+    partySize: input.partySize, date: input.date });
+  const at = times.find((x) => x.startsAt === iso(input.startsAt));
+  if (!at) throw new ApiError("SLOT_CLOSED", "tables cannot be booked at that time", 409);
+  if (!at.available) throw new ApiError("SLOT_FULL", "no table is free at that time", 409);
+  return { booking: { startsAt: at.startsAt, partySize: input.partySize, name: input.name, maxParty } };
+}
+async function bookingStep(db, actor, input) {
+  const { reservations } = await TOOLS.reservation_list(db, actor, input.date ? { from: input.date, to: input.date } : {});
+  const r = reservations.find((x) => x.id === input.reservationId);
+  if (!r) throw new ApiError("NOT_FOUND", "booking not found", 404);
+  const { id: _id, note: _note, tables: _tables, ...shown } = bookingOut(r);
+  return { booking: shown, to: input.state, reason: input.reason ?? null };
+}
+
 const id = { type: "string", format: "uuid" };
+const date = { type: "string", format: "date" };
 const object = (properties, required = []) =>
   ({ type: "object", properties, required, additionalProperties: false });
 const cart = {
@@ -391,6 +447,53 @@ export const CHAT_TOOLS = {
     schema: object({ changes: object({
       modules: { type: "object" }, delivery: { type: "object" }, agents: { type: "object" } }) }, ["changes"]),
     description: "Propose switching a feature on or off, for example modules.web_ordering." },
+
+  stock_list: { roles: [...FRONT, "chef"], schema: object({ lowOnly: { type: "boolean" } }),
+    show: (r) => ({ items: r.items.map(stockOut), lowCount: r.lowCount }),
+    description: "Stock on hand, with what is running low. No prices." },
+  stock_move: { roles: [...FRONT, "chef"], summary: stockChange, keyed: true, show: (r) => ({ item: stockOut(r.item) }),
+    schema: object({ stockItemId: id, kind: { type: "string", enum: ["in", "use", "waste", "count"] },
+      qty: { type: "number", minimum: 0 }, reason: { type: "string", maxLength: 200 } }, ["stockItemId", "kind", "qty"]),
+    description: "Propose a stock change: used, wasted (with a reason), and for owner and manager also arrived or counted." },
+  purchase_order_list: { roles: ["owner", "manager"], schema: object({ openOnly: { type: "boolean" } }),
+    show: (r) => ({ purchaseOrders: r.purchaseOrders.map(purchaseOut) }), description: "Purchase orders. No prices." },
+  purchase_order_draft_low_stock: { roles: ["owner", "manager"], summary: lowStockDraft, schema: object({}),
+    show: (r) => ({ drafts: r.drafts.map(purchaseOut) }),
+    description: "Propose drafting purchase orders for everything that is low and not ordered yet." },
+  purchase_order_confirm: { roles: ["owner"], summary: purchaseStep, schema: object({ purchaseOrderId: id }, ["purchaseOrderId"]),
+    show: purchaseOut, description: "Propose confirming a drafted purchase order. Owner only." },
+  purchase_order_receive: { roles: ["owner", "manager"], summary: purchaseStep, keyed: true, show: purchaseOut,
+    schema: object({ purchaseOrderId: id }, ["purchaseOrderId"]),
+    description: "Propose marking everything on a confirmed purchase order as arrived." },
+
+  my_work: { roles: [...FRONT, "chef", "delivery"], schema: object({}),
+    description: "This person's own attendance, hours of the last 7 days, next shifts and open tasks. No salary." },
+  attendance_clock: { roles: [...FRONT, "chef", "delivery"], summary: clockStep,
+    schema: object({ action: { type: "string", enum: ["in", "out"] } }, ["action"]),
+    description: "Propose clocking this person in or out, at the present time." },
+  attendance_list: { roles: ["owner", "manager"], schema: object({ from: date, to: date }),
+    show: (r) => ({ from: r.from, to: r.to, people: r.people.map(({ membershipId: _m, ...p }) => p) }),
+    description: "Who worked how long (default today) and who is at work now." },
+  task_update: { roles: [...FRONT, "chef", "delivery"], summary: taskStep,
+    schema: object({ taskId: id, state: { type: "string", enum: ["done"] } }, ["taskId", "state"]),
+    description: "Propose marking a task as done." },
+
+  reservation_availability: { roles: ALL, schema: object({ date, partySize: { type: "integer", minimum: 1 } }),
+    description: "Times at which a table can be booked on one day, and whether one is free." },
+  reservation_create: { roles: ["customer"], summary: newBooking, keyed: true, show: bookingOut,
+    schema: object({ startsAt: { type: "string", format: "date-time" }, date, partySize: { type: "integer", minimum: 1 },
+      name: { type: "string", maxLength: 100 }, note: { type: "string", maxLength: 300 } },
+    ["startsAt", "date", "partySize", "name"]),
+    description: "Propose a table booking. date is the business day of startsAt. The restaurant answers afterwards." },
+  reservation_list: { roles: ["customer", ...FRONT], schema: object({ from: date, to: date }),
+    show: (r) => ({ reservations: r.reservations.map(bookingOut) }),
+    description: "Table bookings: a customer's own, or for staff one day's (default today) and all that wait for an answer." },
+  reservation_update: { roles: ["customer", ...FRONT], summary: bookingStep, show: bookingOut,
+    schema: object({ reservationId: id, state: { type: "string", enum: ["confirmed", "rejected", "cancelled"] },
+      reason: { type: "string", maxLength: 300 } }, ["reservationId", "state"]),
+    description: "Propose confirming, refusing (with a reason) or cancelling a table booking. A customer can only cancel, or accept another time that was offered." },
+  report_prep: { roles: [...FRONT, "chef"], schema: object({ date }),
+    description: "Dishes booked for one day, by time (default today). No prices." },
 };
 export const chatToolsFor = (role) => Object.entries(CHAT_TOOLS)
   .filter(([, t]) => t.roles.includes(role))
@@ -483,7 +586,9 @@ async function confirmAction(db, actor, input) {
   if (row.tool === "config_update") {
     extra.expectedVersion = (await getTenantConfig(db, actor)).configVersion;
   }
-  const result = await TOOLS[row.tool](db, actor, { ...row.payload, ...extra });
+  if (spec.keyed) extra.idempotencyKey = confirmationId;
+  const done = await TOOLS[row.tool](db, actor, { ...row.payload, ...extra });
+  const result = spec.show ? spec.show(done) : done;
   return { done: true, tool: row.tool, summary: row.summary, result };
 }
 
@@ -508,7 +613,7 @@ async function chatGate(db, actor, tool, input) {
     return { public: { name, modules, order_types, payment_methods, delivery, timezone,
       minimum_order_paise, cancel_window_minutes, prep_minutes, agents } };
   }
-  return result;
+  return spec.show ? spec.show(result) : result;
 }
 
 // ------------------------------------------------------- the tools themselves --

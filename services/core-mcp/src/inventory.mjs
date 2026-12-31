@@ -28,13 +28,15 @@ function rejectPriceFromStaff(actor, value) {
   }
 }
 
+// Enough to get above the line again, even when no usual amount is set.
+const toBuy = (r) => Math.max(num(r.reorder_qty), Math.ceil(num(r.low_stock_level) - num(r.qty_on_hand)), 1);
 const itemRow = (r, actor) => ({
   id: r.id, name: r.name, unit: r.unit, qty: num(r.qty_on_hand),
   lowStockLevel: num(r.low_stock_level), reorderQty: num(r.reorder_qty),
   low: r.is_active && num(r.qty_on_hand) <= num(r.low_stock_level), isActive: r.is_active,
   ...(["owner", "manager"].includes(actor.role) ? {
     supplierId: r.supplier_id, supplierName: r.supplier_name ?? null,
-    onOrderQty: num(r.on_order ?? 0),
+    onOrderQty: num(r.on_order ?? 0), buyQty: toBuy(r),
   } : {}),
   ...(actor.role === "owner" ? {
     boughtPricePaise: num(r.bought_price_paise ?? null),
@@ -335,13 +337,9 @@ const purchaseSave = as("purchase_order_save", RUN, async (q, actor, input) => {
 });
 
 /** Low items that nobody has ordered yet, and how much to buy of each. */
-export async function lowStockPlan(q, actor) {
+async function lowStockPlan(q, actor) {
   const items = (await itemsQuery(q, actor, "AND s.is_active", [])).map((r) => itemRow(r, actor));
-  return items.filter((i) => i.low && i.onOrderQty === 0).map((i) => ({
-    ...i,
-    // Enough to get above the line again, even when no usual amount is set.
-    buyQty: quantity(Math.max(i.reorderQty, Math.ceil(i.lowStockLevel - i.qty), 1), "qty"),
-  }));
+  return items.filter((i) => i.low && i.onOrderQty === 0);
 }
 
 const draftLowStock = as("purchase_order_draft_low_stock", RUN, async (q, actor) => {

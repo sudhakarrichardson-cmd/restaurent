@@ -71,14 +71,16 @@ export const cartQuotePayload = ({ tenantSlug, branchId, lines, orderType }) => 
 // UI choice ("cash" | "upi") + orderType -> enabled backend paymentMethod.
 // Takeaway has no *_on_delivery method; both cash and UPI are pay_at_counter.
 export function paymentMethodFor(orderType, choice, enabledMethods) {
-  const wanted = orderType === "delivery"
+  const wanted = choice === "online" ? "online_now" : orderType === "delivery"
     ? (choice === "upi" ? "upi_on_delivery" : "cash_on_delivery")
     : "pay_at_counter";
   if (!enabledMethods?.length || enabledMethods.includes(wanted)) return wanted;
   return null; // not enabled for this tenant — caller must not submit it
 }
+// Never offer online payment just because a tenant lists no methods.
 export const paymentChoiceEnabled = (orderType, choice, enabledMethods) =>
-  paymentMethodFor(orderType, choice, enabledMethods) !== null;
+  (choice === "online" ? enabledMethods?.includes("online_now") === true
+    : paymentMethodFor(orderType, choice, enabledMethods) !== null);
 
 export const orderPlacePayload = ({ lines, orderType, paymentMethod, address,
   customerName, slotId, idempotencyKey, expectedTotalPaise }) => ({
@@ -131,6 +133,9 @@ export function normConfig(d = {}, tenantSlug = "") {
     : Object.entries(pub.order_types ?? {}).filter(([, v]) => v).map(([k]) =>
         k === "home_delivery" ? "delivery" : k);
   const scheduled = pub.modules?.scheduled_orders;
+  // Both are needed: the restaurant's own switch, and a payment company.
+  const online = pub.modules?.online_payment === true && d.onlinePayment?.ready === true;
+  const methods = pub.payment_methods ?? ["cash_on_delivery", "upi_on_delivery", "pay_at_counter"];
   const branch = (d.branches ?? []).find((b) => b.id === d.branchId) ?? (d.branches ?? [])[0];
   return {
     loginCodeSender: d.loginCodeSender ?? null,
@@ -148,7 +153,9 @@ export function normConfig(d = {}, tenantSlug = "") {
     })),
     website: pub.modules?.website !== false,
     webOrdering: pub.modules?.web_ordering !== false,
-    paymentMethods: pub.payment_methods ?? ["cash_on_delivery", "upi_on_delivery", "pay_at_counter"],
+    paymentMethods: online ? [...methods, "online_now"] : methods.filter((m) => m !== "online_now"),
+    onlinePayment: online,
+    tableBooking: pub.modules?.table_reservations === true,
     deliveryEnabled: orderTypes.length ? orderTypes.includes("delivery") : true,
     pickupEnabled: orderTypes.length ? orderTypes.includes("takeaway") : true,
     scheduledEnabled: typeof scheduled === "object" && scheduled !== null
@@ -233,6 +240,11 @@ export function normOrder(d = {}) {
     status: String(d.state ?? "placed").toLowerCase(),
     orderType: d.orderType, paymentMethod: d.paymentMethod,
     paymentState: d.paymentState,
+    // Still to be paid online, before the restaurant accepts it.
+    payNow: d.paymentMethod === "online_now" && ["unpaid", "payment_pending", "failed"].includes(d.paymentState)
+      && ["placed", "scheduled_pending_acceptance"].includes(d.state),
+    refunds: (d.refunds ?? []).map((r) => ({ amount: paise(r.amountPaise), state: r.state,
+      creditNote: r.creditNote?.number ?? null })),
     total: paise(d.collectAmountPaise) ?? paise(d.totalPaise),
     scheduledFor: d.scheduledFor ?? null,
     invoiceNumber: d.invoice?.number ?? null,

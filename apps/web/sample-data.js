@@ -40,6 +40,7 @@ const ITEMS = [
 const ALL = new Map(ITEMS.map((i) => [i.id, i]));
 const orders = new Map();
 let orderSeq = 1000;
+const bookings = [];
 
 const SESSIONS = [
   { id: "sample-breakfast", name: "breakfast", startsAt: "07:00", endsAt: "11:00", isEnabled: true },
@@ -54,7 +55,7 @@ const FREE_ABOVE_PAISE = 39900, DELIVERY_CHARGE_PAISE = 3000, MIN_ORDER_PAISE = 
 const CONFIG = {
   tenantId: "sample-tenant", tenantSlug: "demo-dosa-house", branchId: "sample-branch",
   branches: [{ id: "sample-branch", name: "Main branch", status: "active" }],
-  configVersion: 1, role: "guest",
+  configVersion: 1, role: "guest", onlinePayment: { ready: true, testMode: true },
   public: {
     name: "Sri Sai Tiffins & Meals (SAMPLE)",
     description: "Tiffins, meals & biryani — Kavali",
@@ -63,7 +64,7 @@ const CONFIG = {
     phone: "+919440000000",
     order_types: ["delivery", "takeaway"],
     payment_methods: PAYMENT_METHODS,
-    modules: { scheduled_orders: true, table_reservations: false, inventory: false },
+    modules: { scheduled_orders: true, table_reservations: true, online_payment: true },
     gst: { enabled: true, prices_include_tax: true, supply_type: "intra_state", delivery_rate_bp: 500 },
     delivery: { radius_km: 5, free_above_paise: FREE_ABOVE_PAISE,
       bands: [{ max_distance_km: 5, charge_paise: DELIVERY_CHARGE_PAISE }] },
@@ -176,7 +177,7 @@ export async function sampleTool(name, body = {}) {
       const lines = checkedLines(body);
       const paymentMethod = body.paymentMethod
         ?? (body.orderType === "delivery" ? "cash_on_delivery" : "pay_at_counter");
-      if (!PAYMENT_METHODS.includes(paymentMethod))
+      if (![...PAYMENT_METHODS, "online_now"].includes(paymentMethod))
         fail(`paymentMethod ${paymentMethod} not enabled; allowed: ${PAYMENT_METHODS.join(", ")}`);
       if (body.orderType === "delivery" && !body.address?.line1)
         fail("delivery order needs address or addressId");
@@ -206,6 +207,8 @@ export async function sampleTool(name, body = {}) {
       const o = orders.get(body.orderId);
       if (!o) fail("order not found", "NOT_FOUND");
       if (!["cancelled", "rejected"].includes(o.state)) {
+        // Nothing moves before an online order is paid.
+        if (o.paymentMethod === "online_now" && o.paymentState === "unpaid") o.placedAt = Date.now();
         const mins = (Date.now() - o.placedAt) / 60000;
         o.state = mins < 0.3 ? "placed" : mins < 0.8 ? "accepted" : mins < 2 ? "preparing"
           : o.orderType === "takeaway" ? "picked_up"
@@ -218,10 +221,48 @@ export async function sampleTool(name, body = {}) {
     case "order_cancel_request": {
       const o = orders.get(body.orderId);
       if (!o) fail("order not found", "NOT_FOUND");
-      o.state = "cancelled"; o.paymentState = "void"; o.collectAmountPaise = 0;
+      const paid = o.paymentState === "paid";
+      if (paid) o.refunds = [{ amountPaise: o.totalPaise, state: "done", creditNote: null }];
+      o.state = "cancelled"; o.paymentState = paid ? "refunded" : "void"; o.collectAmountPaise = 0;
       o.stateReason = body.reason ?? "cancelled by request";
       const { placedAt, ...summary } = o;
       return structuredClone(summary);
+    }
+    case "payment_online_start": {
+      const o = orders.get(body.orderId);
+      if (!o) fail("order not found", "NOT_FOUND");
+      return { attemptId: `sample-pay-${o.orderId}`, orderId: o.orderId, amountPaise: o.collectAmountPaise,
+        checkout: { type: "standin" }, testMode: true, expiresAt: new Date(Date.now() + 900000).toISOString() };
+    }
+    case "payment_test_complete": {
+      const o = orders.get(String(body.attemptId).replace("sample-pay-", ""));
+      if (!o) fail("payment not found", "NOT_FOUND");
+      if (body.outcome !== "paid") return { outcome: "payment_failed" };
+      o.paymentState = "paid"; o.collectAmountPaise = 0;
+      return { outcome: "paid" };
+    }
+    case "reservation_availability": {
+      const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10), date = body.date ?? today;
+      const times = [];
+      for (let m = 11 * 60; m <= 22 * 60; m += 30) {
+        const at = Date.parse(`${date}T00:00:00+05:30`) + m * 60000;
+        if (at > Date.now() + 3600000) times.push({ startsAt: new Date(at).toISOString(), available: m !== 20 * 60 });
+      }
+      return { date, today, partySize: body.partySize ?? 2, maxParty: 12, daysAhead: 30, minutes: 90, times };
+    }
+    case "reservation_create": {
+      const r = { id: `sample-booking-${bookings.length + 1}`, number: bookings.length + 1, state: "requested",
+        name: body.name, partySize: body.partySize, startsAt: body.startsAt, requestedStartsAt: body.startsAt,
+        note: body.note ?? null, reason: null };
+      bookings.unshift(r);
+      return structuredClone(r);
+    }
+    case "reservation_list": return structuredClone({ reservations: bookings });
+    case "reservation_update": {
+      const r = bookings.find((x) => x.id === body.reservationId);
+      if (!r) fail("booking not found", "NOT_FOUND");
+      r.state = body.state;
+      return structuredClone(r);
     }
     default:
       fail(`unknown tool ${name} (SAMPLE)`, "UNKNOWN_TOOL");
