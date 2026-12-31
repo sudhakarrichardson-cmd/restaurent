@@ -20,7 +20,7 @@ const inr = (n) => "₹" + Number(n || 0).toLocaleString("en-IN",
   { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 
 const I18N = {
-  en: { skip:"Skip to menu", sampleBanner:"Demo data — no real order will be placed.", tryLive:"Try live",
+  en: { skip:"Skip to menu", testMenu:"Test page: the menu, prices, hours and delivery charges are samples.", sampleBanner:"Demo data — no real order will be placed.", tryLive:"Try live",
     call:"Call", login:"Login", backMenu:"← Back to menu", yourOrder:"Your order", toPay:"To pay",
     refresh:"Refresh", cancelOrder:"Request cancellation", search:"Search menu", searchPh:"Search dishes…",
     all:"All", veg:"Veg", nonVeg:"Non-veg", vegetarian:"Vegetarian", nonVegetarian:"Non-vegetarian",
@@ -80,7 +80,7 @@ const I18N = {
     creditNote:"Credit note",
     sampleOn:"SAMPLE mode on — demo data only.", liveMode:"Live mode.", remove:"Remove",
     decrease:"Decrease quantity", increase:"Increase quantity" },
-  te: { skip:"మెనూకు వెళ్ళండి", sampleBanner:"డెమో డేటా — నిజమైన ఆర్డర్ పెట్టబడదు.", tryLive:"లైవ్ ప్రయత్నించండి",
+  te: { skip:"మెనూకు వెళ్ళండి", testMenu:"పరీక్ష పేజీ: మెనూ, ధరలు, సమయాలు, డెలివరీ చార్జీలు నమూనా మాత్రమే.", sampleBanner:"డెమో డేటా — నిజమైన ఆర్డర్ పెట్టబడదు.", tryLive:"లైవ్ ప్రయత్నించండి",
     call:"కాల్ చేయండి", login:"లాగిన్", backMenu:"← మెనూకు తిరిగి", yourOrder:"మీ ఆర్డర్", toPay:"చెల్లించాల్సింది",
     refresh:"రిఫ్రెష్", cancelOrder:"రద్దు అభ్యర్థించండి", search:"మెనూ వెతకండి", searchPh:"వంటకాలు వెతకండి…",
     all:"అన్నీ", veg:"శాకాహారం", nonVeg:"మాంసాహారం", vegetarian:"శాకాహారం", nonVegetarian:"మాంసాహారం",
@@ -237,6 +237,7 @@ async function loadConfig() {
   if (!c.scheduledEnabled) $("#whenSeg [data-when='scheduled']").disabled = true;
   renderPaymentOptions();
   $("#bookTableBtn").hidden = !c.tableBooking;
+  $("#testMenuNote").hidden = !c.sampleMenu;
 }
 function renderSiteLink() {
   const a = $("#siteLink");
@@ -295,6 +296,7 @@ async function loadMenu() {
     const d = await tool("menu_browse", menuPayload(state.tenantSlug, state.session));
     const menu = normMenu(d);
     state.categories = menu.categories;
+    for (const c of menu.categories) for (const it of c.items) it.imageUrl ??= state.config?.dishPhotos[it.name] ?? null;
     if (menu.sessions.length) {
       state.menuSessions = menu.sessions;
       const enabled = enabledSessions();

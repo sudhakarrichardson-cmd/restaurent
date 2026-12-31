@@ -13,7 +13,7 @@ import { loadEnvFile } from "node:process";
 import { fileURLToPath } from "node:url";
 import { createDb } from "../services/core-mcp/src/db.mjs";
 import { seedDemo } from "../services/core-mcp/src/seed.mjs";
-import { restaurantFiles, saveRestaurant } from "./restaurants.mjs";
+import { addTestStaff, restaurantFiles, saveRestaurant } from "./restaurants.mjs";
 import { refuseOtherProject, setupDatabase } from "./setup-database.mjs";
 
 const envFile = fileURLToPath(new URL("../.env", import.meta.url));
@@ -71,7 +71,10 @@ try {
   const real = [];
   const db = await createDb({ databaseUrl: adminUrl });
   try {
-    for (const r of restaurantFiles()) real.push(await saveRestaurant(db, r));
+    for (const r of restaurantFiles()) {
+      real.push(await saveRestaurant(db, r));
+      await addTestStaff(db, r.slug);
+    }
     const seed = await seedDemo(db, { force: process.argv.includes("--reset") });
     if (seed.alreadySeeded) console.log("The demo restaurant is already there.");
     else {
@@ -86,7 +89,12 @@ try {
   console.log("Chat assistant: npm run dev:chat in a third window, then http://localhost:8788");
   console.log("Web shop: http://localhost:8080/r/demo-dosa-house");
   console.log("Website:  http://localhost:8080/site/demo-dosa-house");
-  for (const r of real) console.log(`${r.name}: http://localhost:8080/site/${r.slug}`);
+  for (const r of real) {
+    console.log(`\n${r.name}: http://localhost:8080/site/${r.slug}`);
+    console.log(`  Web shop: http://localhost:8080/r/${r.slug}`);
+    console.log(`  Staff log in with the same demo phone numbers, restaurant ${r.slug}.`);
+    if (r.sample) console.log("  Its menu, prices, hours and delivery charges are samples, not the real ones.");
+  }
 } catch (err) {
   const offline = err.code === "ECONNREFUSED" || err.errors?.some((e) => e.code === "ECONNREFUSED");
   console.error(`\nSetup stopped: ${offline

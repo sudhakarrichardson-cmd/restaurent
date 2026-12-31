@@ -100,6 +100,16 @@ area `Kavali`, pincode `524201`. The restaurant's public website is at
 existed, run `npm run local:setup -- --reset` once to get its demo text. That
 replaces the demo restaurant and its test orders.)
 
+**RK Family Dhaba**, the real restaurant: website
+<http://localhost:8080/site/rkdhaba>, web shop <http://localhost:8080/r/rkdhaba>.
+Its menu, prices, hours and delivery charges are **samples** until the
+restaurant gives the real ones; both pages say so. They are in
+`restaurants/rkdhaba.json`: edit that file and run `npm run local:setup` again.
+On this PC its staff log in with the same demo phone numbers (owner
+`9000000011`, cashier `9000000013`, chef `9000000014`, delivery `9000000015`)
+and the restaurant `rkdhaba`. Orders are accepted at any hour, so that you can
+test at any time.
+
 After a `git pull`, run `npm ci` and `npm run local:setup` again before starting. It
 adds what is new and keeps your orders. Stop each with Ctrl+C.
 
@@ -168,6 +178,14 @@ Go to the Dev server only when each line works, or you have decided it can wait.
       PC and on a phone.
 - [ ] "Order online" opens the web shop in the same language.
 - [ ] After the owner changes a price in the staff app, a reload shows it here.
+
+**RK Family Dhaba** (<http://localhost:8080/r/rkdhaba>)
+- [ ] A delivery order for area Musunuru or Kavali adds 40 rupees, and is free from
+      599 rupees. An order under 149 rupees is refused.
+- [ ] The cashier accepts it in the staff app (restaurant `rkdhaba`), the chef marks
+      it ready.
+- [ ] Before going live: every price, veg mark, hour and delivery charge comes from the
+      restaurant, and the "Test page" notice is gone.
 
 **Staff app**
 - [ ] The owner sees orders, sales, the menu and the activity list.
