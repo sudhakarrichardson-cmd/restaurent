@@ -33,14 +33,22 @@ cd $HOME\supabase-local
 npm init -y
 npm install supabase --save-dev
 npx supabase init
-(Get-Content supabase\config.toml) -replace '\b543(2\d)\b', '553$1' | Set-Content supabase\config.toml
-npx supabase start -x realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor
+$f = (Get-ChildItem supabase\config.*).FullName
+(Get-Content $f) -replace '\b543(2\d)\b', '553$1' | Set-Content $f
+Select-String -Path $f -Pattern '\b5[45]3\d\d\b'
 ```
 
-The long `Get-Content` line gives the restaurant its own ports, 55320 to 55329.
+The `Get-Content` line gives the restaurant its own ports, 55320 to 55329.
 Supabase's usual ports, 54320 to 54329, may belong to another project on this
 PC. Run it once, before the first start. Then both can run side by side, if the
-PC has enough free memory.
+PC has enough free memory. It changes `config.jsonc`, or `config.toml` in older
+Supabase versions.
+
+The last line lists the ports. Go on only when all of them begin with 553:
+
+```
+npx supabase start -x realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor
+```
 
 The first start downloads about 5 GB. `-x` leaves out parts that
 the restaurant app does not use. When it is ready, open Supabase Studio at

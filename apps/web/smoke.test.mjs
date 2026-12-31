@@ -12,7 +12,7 @@ import { createCoreClient, configPayload, menuPayload, slotsPayload,
   orderPlacePayload, manualOrderPayload, canTakeManualOrders,
   manualCustomerRequired,
   paymentMethodFor, normConfig, normMenu, normQuote,
-  normSlot, slotsForDate, normOrder } from "./core-api.js";
+  normSlot, slotsForDate, mealAt, normOrder } from "./core-api.js";
 
 let core, web, deadWeb, base, deadBase;
 const seen = [];
@@ -290,6 +290,19 @@ test("live-core shapes: mock fetch asserts login, quote and order payloads", asy
     assert.ok(!("fulfilment" in r.body) && !("otp" in r.body) && !("items" in r.body), r.path);
     assert.notEqual(r.body.paymentMethod, "cash", r.path);
   }
+});
+
+test("the first meal shown follows the restaurant's clock, not the device's", () => {
+  const { timezone } = normConfig({ public: { timezone: "Asia/Kolkata" } });
+  const at = (utc, zone = timezone) => mealAt(new Date(`2026-12-31T${utc}:00Z`), zone);
+  assert.equal(at("05:18"), "breakfast"); // 10:48 in India, 23:18 the day before in Chicago
+  assert.equal(at("05:30"), "lunch");     // 11:00
+  assert.equal(at("10:30"), "snacks");    // 16:00
+  assert.equal(at("12:30"), "dinner");    // 18:00
+  assert.equal(at("18:30"), "breakfast"); // midnight
+  assert.equal(at("05:18", "America/Chicago"), "dinner");
+  assert.equal(at("05:18", null), "breakfast");
+  assert.equal(at("05:18", "Not/AZone"), "breakfast");
 });
 
 test("manual order payload: staff entry shape, role gate, no prices", () => {

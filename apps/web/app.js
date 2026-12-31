@@ -10,7 +10,7 @@ import { ApiError, createCoreClient, configPayload, menuPayload, slotsPayload,
   orderPlacePayload, manualOrderPayload, canTakeManualOrders,
   manualCustomerRequired,
   paymentMethodFor, paymentChoiceEnabled,
-  normConfig, normMenu, normQuote, normSlot, slotsForDate, normOrder } from "./core-api.js";
+  normConfig, normMenu, normQuote, normSlot, slotsForDate, mealAt, normOrder } from "./core-api.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -238,9 +238,7 @@ function enabledSessions() {
   return fromMenu.length ? fromMenu : SESSIONS.map((name) => ({ name, enabled: true }));
 }
 function guessSession() {
-  const c = state.config;
-  const h = new Date().getHours();
-  const guess = h < 11 ? "breakfast" : h < 16 ? "lunch" : h < 18 ? "snacks" : "dinner";
+  const guess = mealAt(new Date(), state.config?.timezone);
   const list = enabledSessions();
   return list.some((s) => s.name === guess) ? guess : list[0]?.name;
 }
