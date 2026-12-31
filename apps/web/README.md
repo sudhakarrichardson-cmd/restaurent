@@ -37,9 +37,17 @@ The owner-only tool `config_update` saves the content. There is no screen for it
 |---|---|
 | `website.tagline`, `story`, `address` (+ `taglineTe`, `storyTe`, `addressTe`) | Text; an empty line starts a new paragraph. Without Telugu, English shows |
 | `website.mapUrl` | "Get directions"; without it, a Google Maps search for the address |
-| `website.heroPhotoUrl`, `storyPhotoUrl` | `https://...` or `/photos/<file>` (put the file in `apps/web/photos/`). Without a first photo, a drawn meal shows |
+| `website.heroPhotoUrl`, `storyPhotoUrl` | `https://...` or `/photos/<file>` (put the file in `apps/web/photos/`). Without a first photo, the first four dish photos show together, or else a drawn meal |
 | `phone` | Call button, on the shop too. Format `+919876543210` |
+| `website.morePhones` | More numbers under "Phone" |
+| `website.nameTe` | The restaurant's name on the Telugu page |
+| `website.dishes` | `[{name, name_te, photo_url}]`. Shown, without prices, only until the menu has dishes |
 | `modules.website` | `false` switches the website off |
+
+A real restaurant starts as a file in `restaurants/`, which `npm run local:setup`
+adds or updates (its fields are the stored, snake_case names). Online ordering
+stays off until there is a menu with prices. That file wins over changes made
+with `config_update` each time setup runs.
 
 Opening hours are the enabled meal sessions. One address per restaurant for
 now, also when it has several branches. Heading font: Baloo Tammudu 2

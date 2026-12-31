@@ -161,11 +161,14 @@ test("website words: saved one by one, checked, removable, visible to guests", a
   const guest = async () => (await ok("get_tenant_config", { tenantSlug: seed.tenantSlug })).public;
   assert.equal((await guest()).website.story, "Since 1998.");
   assert.match((await guest()).website.address, /Kavali/); // untouched
-  await setConfig({ website: { mapUrl: null, heroPhotoUrl: "/photos/front.jpg" } });
+  await setConfig({ website: { mapUrl: null, heroPhotoUrl: "/photos/front.jpg",
+    dishes: [{ name: "Naan", name_te: "నాన్", photo_url: "/photos/naan.jpg" }], morePhones: ["+919000000009"] } });
   assert.equal((await guest()).website.map_url, null);
   const { configVersion } = await ok("get_tenant_config", {}, tokens.owner);
   for (const changes of [{ website: { mapUrl: "javascript:alert(1)" } }, { website: { heroPhotoUrl: "http://x.example/a.jpg" } },
-    { website: { heroPhotoUrl: "/photos/../server.mjs" } }, { website: { story: " " } }, { website: { html: "x" } }, { phone: "12" }]) {
+    { website: { heroPhotoUrl: "/photos/../server.mjs" } }, { website: { story: " " } }, { website: { html: "x" } },
+    { website: { dishes: [{ name: "Naan", price: "1" }] } }, { website: { dishes: [{ name: "Naan", photo_url: "http://x.example/a" }] } },
+    { website: { morePhones: ["123"] } }, { phone: "12" }]) {
     await refused("config_update", { expectedVersion: configVersion, changes }, tokens.owner, "VALIDATION_ERROR");
   }
 });
