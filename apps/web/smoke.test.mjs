@@ -347,6 +347,8 @@ test("hardening: CSP without inline script, body limit, no internal address leak
     const text = await (await fetch(`${base}/${file}`)).text();
     assert.doesNotMatch(text, /\son[a-z]+="/, `${file} has an inline handler the CSP would block`);
   }
+  // renderAuth() writes this label: a fixed text would replace the customer's number.
+  assert.match(await (await fetch(`${base}/index.html`)).text(), /id="authBtn"(?![^>]*data-i18n)/);
   const big = await fetch(base + "/api/tools/order_place",
     { method: "POST", body: "x".repeat(1_000_001) });
   assert.equal(big.status, 413);
