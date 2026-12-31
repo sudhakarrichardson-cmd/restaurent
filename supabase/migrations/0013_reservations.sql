@@ -185,7 +185,7 @@ BEGIN
             AND b.starts_at < p_ends
             -- A party still sitting there keeps the table.
             AND CASE WHEN b.state = 'seated' THEN greatest(b.ends_at, now()) ELSE b.ends_at END > p_starts)
-     ORDER BY t.seats DESC, t.name
+     ORDER BY t.seats DESC, t.name DESC
   LOOP
     IF r.seats >= p_party THEN v_one := r.id; END IF; -- the last one is the smallest
     IF v_seats < p_party THEN v_ids := v_ids || r.id; v_seats := v_seats + r.seats; END IF;
