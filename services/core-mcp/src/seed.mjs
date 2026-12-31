@@ -7,6 +7,7 @@
 // against an existing demo tenant is a no-op unless { force: true }.
 import { randomUUID } from "node:crypto";
 import { normalizeEmail } from "./login-codes.mjs";
+import { seedOperations } from "./seed-operations.mjs";
 import { ApiError, allowDevAuth, codeHmac, codePrefix, formatCode, generateCode } from "./auth.mjs";
 
 export const DEMO_SLUG = "demo-dosa-house";
@@ -72,6 +73,7 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
                  public_config = jsonb_set(public_config, '{modules,chat_ordering}', 'true')
                 WHERE tenant_id = $1 AND public_config->'modules'->'chat_ordering' IS NULL
                   AND jsonb_typeof(public_config->'modules') = 'object'`, [existing[0].id]);
+      await seedOperations(q, existing[0].id);
       return { alreadySeeded: true, tenantSlug: DEMO_SLUG, phones: DEMO_PHONES };
     }
     if (existing.length) {
@@ -112,7 +114,6 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
       modules: {
         web_ordering: true, manual_orders: true, website: true,
         scheduled_orders: true, chat_ordering: true, voice_ordering: true,
-        table_reservations: false, inventory: false,
         // PA Connector plugin: OFF by default; demo-on only via explicit
         // seed option (PA_CONNECTOR_DEMO=1 / demo:seed -- --pa).
         pa_connector: {
@@ -309,6 +310,7 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
     );
 
     await setLoginEmail(q, tenantId);
+    await seedOperations(q, tenantId);
 
     return {
       alreadySeeded: false,
