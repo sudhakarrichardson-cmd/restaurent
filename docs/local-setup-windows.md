@@ -33,12 +33,18 @@ cd $HOME\supabase-local
 npm init -y
 npm install supabase --save-dev
 npx supabase init
+(Get-Content supabase\config.toml) -replace '\b543(2\d)\b', '553$1' | Set-Content supabase\config.toml
 npx supabase start -x realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor
 ```
 
+The long `Get-Content` line gives the restaurant its own ports, 55320 to 55329.
+Supabase's usual ports, 54320 to 54329, may belong to another project on this
+PC. Run it once, before the first start. Then both can run side by side, if the
+PC has enough free memory.
+
 The first start downloads about 5 GB. `-x` leaves out parts that
 the restaurant app does not use. When it is ready, open Supabase Studio at
-<http://localhost:54323>.
+<http://localhost:55323>.
 
 Later: `npx supabase stop` keeps your data, and the same `start` command brings
 it back. Do not use `stop --no-backup`: it deletes the data.
@@ -49,12 +55,12 @@ it back. Do not use `stop --no-backup`: it deletes the data.
 cd $HOME
 git clone https://github.com/sudhakarrichardson-cmd/restaurent
 cd restaurent
-git checkout claude/project-thread-qtbctg
 npm ci
 npm run local:setup
 ```
 
-(The `git checkout` line is not needed once pull request 1 is merged.)
+If the project is already on your PC, open its folder and run `git pull` instead
+of the first three lines.
 
 `local:setup` writes a `.env` file with new secrets, creates the restaurant's
 own schemas in the local Supabase, and adds the demo restaurant. It prints two
@@ -177,7 +183,8 @@ creating a real restaurant.
 | You see | Do this |
 |---|---|
 | "the local Supabase is not running" | Start Docker Desktop, then step 2's `start` command |
-| Port already in use | Another program uses 8080, 8787 or 54321 to 54324; close it |
+| Port already in use | Another program uses 8080, 8787 or 55320 to 55329; close it |
+| "belongs to another project on this computer" | `.env` points to another project's database. Nothing was changed there. Do step 2, then change `54322` to `55322` in both lines of `.env` and run `npm run local:setup` again |
 | The phone cannot open `/health` | Same Wi-Fi? Firewall allowed for private networks? Address changed? |
 | `LOGIN_CODE_SENDER=email also needs ...` | That line in `.env` is empty |
 | "the code could not be emailed" | Check the ZeptoMail password and that the sender's domain is verified |

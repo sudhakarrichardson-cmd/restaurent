@@ -7,7 +7,7 @@
 # Usage (pick one disposable target):
 #   # Option 1: local Supabase stack (from repo root, after `supabase init`)
 #   supabase start
-#   DATABASE_URL='postgresql://postgres:postgres@127.0.0.1:54322/postgres' \
+#   DATABASE_URL='postgresql://postgres:postgres@127.0.0.1:55322/postgres' \
 #     supabase/tests/run_rls_tests.sh
 #
 #   # Option 2: throwaway docker Postgres
