@@ -12,7 +12,7 @@ const inr = (n) => "₹" + Number(n).toLocaleString("en-IN",
   { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 
 const TEXT = {
-  en: { skip: "Skip to content", story: "Our story", menu: "Menu", visit: "Visit us", order: "Order online",
+  en: { skip: "Skip to content", story: "Our story", menu: "Menu", dishes: "Our dishes", visit: "Visit us", order: "Order online",
     call: "Call", other: "తెలుగు", openNow: "Open now", closedNow: "Closed now",
     until: (x) => `until ${x}`, opens: (x) => `opens at ${x}`, hours: "Opening hours", address: "Address", phone: "Phone",
     directions: "Get directions", delivery: "Home delivery", from: "from", soldOut: "Sold out today",
@@ -22,7 +22,7 @@ const TEXT = {
     breakfast: "Breakfast", lunch: "Lunch", snacks: "Snacks", dinner: "Dinner",
     404: ["We could not find this restaurant", "Please check the web address."],
     503: ["This page is not available right now", "Please try again in a minute."] },
-  te: { skip: "విషయానికి వెళ్ళండి", story: "మా కథ", menu: "మెనూ", visit: "మమ్మల్ని కలవండి", order: "ఆర్డర్ చేయండి",
+  te: { skip: "విషయానికి వెళ్ళండి", story: "మా కథ", menu: "మెనూ", dishes: "మా వంటకాలు", visit: "మమ్మల్ని కలవండి", order: "ఆర్డర్ చేయండి",
     call: "కాల్ చేయండి", other: "English", openNow: "ఇప్పుడు తెరిచి ఉంది", closedNow: "ఇప్పుడు మూసి ఉంది",
     until: (x) => `${x} వరకు`, opens: (x) => `${x}కి తెరుస్తారు`, hours: "తెరిచి ఉండే సమయాలు", address: "చిరునామా", phone: "ఫోన్",
     directions: "దారి చూడండి", delivery: "హోమ్ డెలివరీ", from: "కనీసం", soldOut: "ఈ రోజు అయిపోయింది",
@@ -105,8 +105,16 @@ export function renderSite({ slug, config: raw, menu: rawMenu }, { lang = "en", 
   const say = (key) => (lang === "te" && web[`${key}_te`]) || web[key] || "";
   const story = say("story"), address = say("address");
   const tagline = say("tagline") || c.description;
-  const phone = c.phone && String(c.phone).replace(/[^\d+]/g, "");
-  const phoneText = phone && phone.replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2");
+  const name = (lang === "te" && web.name_te) || c.name;
+  const phones = [c.phone, ...(web.more_phones ?? [])].filter(Boolean).map((p) => String(p).replace(/[^\d+]/g, ""));
+  const phone = phones[0];
+  const phoneText = (p) => p.replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2");
+  // Until there is a menu with prices, the dishes the restaurant is known for.
+  const dishes = categories.length ? [] : web.dishes ?? [];
+  const dishName = (d) => (lang === "te" && d.name_te) || d.name;
+  const opening = web.hero_photo_url ? picture(web.hero_photo_url, name, true)
+    : (web.dishes ?? []).filter((d) => d.photo_url).slice(0, 4);
+  const shown = dishes.filter((d) => d.photo_url), named = dishes.filter((d) => !d.photo_url);
   const meals = sessions.filter((s) => s.enabled).map((s) => {
     const from = minutes(s.start), end = minutes(s.end);
     return { name: s.name, from, to: end <= from ? end + 1440 : end };
@@ -132,7 +140,7 @@ export function renderSite({ slug, config: raw, menu: rawMenu }, { lang = "en", 
   const extra = `
 <meta name="description" content="${esc(tagline || c.name)}">
 <meta name="theme-color" content="${colors?.primary ?? "#9A3412"}">
-<meta property="og:type" content="website"><meta property="og:title" content="${esc(c.name)}">
+<meta property="og:type" content="website"><meta property="og:title" content="${esc(name)}">
 <meta property="og:description" content="${esc(tagline || c.name)}">
 ${data.image ? `<meta property="og:image" content="${esc(data.image)}">` : ""}
 <link rel="alternate" hreflang="en" href="${here}?lang=en"><link rel="alternate" hreflang="te" href="${here}?lang=te">
@@ -148,13 +156,14 @@ ${colors ? `<style>:root{--primary:${colors.primary};--deep:${colors.pressed};--
       <span class="price">${it.variants.length ? `<small>${esc(t.from)}</small> ` : ""}${esc(inr(price))}</span></li>`;
   };
 
-  return `${head(lang, tagline ? `${c.name} | ${tagline}` : c.name, extra)}
+  return `${head(lang, tagline ? `${name} | ${tagline}` : name, extra)}
 <body>
 <a class="skip" href="#main">${esc(t.skip)}</a>
 <header class="bar">
-  <a class="name" href="${here}${query}">${c.logoUrl ? picture(c.logoUrl, "", true) : ""}<span>${esc(c.name)}</span></a>
+  <a class="name" href="${here}${query}">${c.logoUrl ? picture(c.logoUrl, "", true) : ""}<span>${esc(name)}</span></a>
   <nav>${story ? `<a class="jump" href="#story">${esc(t.story)}</a>` : ""}${
     categories.length ? `<a class="jump" href="#menu">${esc(t.menu)}</a>` : ""}${
+    dishes.length ? `<a class="jump" href="#dishes">${esc(t.dishes)}</a>` : ""}${
     hasVisit ? `<a class="jump" href="#visit">${esc(t.visit)}</a>` : ""}
     <a class="language" lang="${lang === "te" ? "en" : "te"}" href="${here}?lang=${lang === "te" ? "en" : "te"}">${t.other}</a>
     ${button("small")}</nav>
@@ -164,11 +173,12 @@ ${colors ? `<style>:root{--primary:${colors.primary};--deep:${colors.pressed};--
   <div class="hero-text">
     ${state ? `<p class="state ${state.open ? "open" : "closed"}">${esc(state.open ? t.openNow : t.closedNow)}${
       state.open ? (state.until !== null ? `, ${esc(t.until(clock(state.until, lang)))}` : "") : `, ${esc(t.opens(clock(state.opens, lang)))}`}</p>` : ""}
-    <h1>${esc(c.name)}</h1>
+    <h1>${esc(name)}</h1>
     ${tagline ? `<p class="tagline">${esc(tagline)}</p>` : ""}
-    <p class="actions">${button("light")}${phone ? `<a class="button outline" href="tel:${esc(phone)}">${esc(t.call)}</a>` : ""}</p>
+    <p class="actions">${button("light")}${phone ? `<a class="button ${canOrder ? "outline" : "light"}" href="tel:${esc(phone)}">${esc(t.call)}</a>` : ""}</p>
   </div>
-  <div class="hero-picture">${web.hero_photo_url ? picture(web.hero_photo_url, c.name, true) : mealPicture}</div>
+  <div class="hero-picture">${typeof opening === "string" ? opening : opening.length < 4 ? mealPicture
+    : `<div class="mosaic">${opening.map((d) => picture(d.photo_url, dishName(d), true)).join("")}</div>`}</div>
 </section>
 ${story ? `<section class="story${web.story_photo_url ? " with-photo" : ""}" id="story">
   <h2>${esc(t.story)}</h2><div class="prose">${paragraphs(story)}</div>
@@ -181,6 +191,12 @@ ${categories.length ? `<section class="menu" id="menu">
     <ul>${g.items.map(dish).join("")}</ul></div>`).join("")}</div>
   ${canOrder ? `<p class="menu-order"><strong>${esc(t.closing)}</strong>${button()}</p>` : ""}
 </section>` : ""}
+${dishes.length ? `<section class="menu" id="dishes">
+  <div class="section-head"><h2>${esc(t.dishes)}</h2></div>
+  ${shown.length ? `<ul class="photos">${shown.map((d) =>
+    `<li>${picture(d.photo_url, "", false)}<h3>${esc(dishName(d))}</h3></li>`).join("")}</ul>` : ""}
+  ${named.length ? `<ul class="names">${named.map((d) => `<li>${esc(dishName(d))}</li>`).join("")}</ul>` : ""}
+</section>` : ""}
 ${hasVisit ? `<section class="visit" id="visit">
   <h2>${esc(t.visit)}</h2>
   <div class="facts">
@@ -188,13 +204,13 @@ ${hasVisit ? `<section class="visit" id="visit">
       mapUrl ? `<p><a href="${esc(mapUrl)}" target="_blank" rel="noopener">${esc(t.directions)}</a></p>` : ""}</div>` : ""}
     ${meals.length ? `<div><h3>${esc(t.hours)}</h3><dl>${meals.map((m) =>
       `<div><dt>${esc(t[m.name] ?? m.name.replace(/^./, (x) => x.toUpperCase()))}</dt><dd>${clock(m.from, lang)} – ${clock(m.to, lang)}</dd></div>`).join("")}</dl></div>` : ""}
-    ${phone ? `<div><h3>${esc(t.phone)}</h3><p><a href="tel:${esc(phone)}">${esc(phoneText)}</a></p></div>` : ""}
+    ${phone ? `<div><h3>${esc(t.phone)}</h3>${phones.map((p) => `<p><a href="tel:${esc(p)}">${esc(phoneText(p))}</a></p>`).join("")}</div>` : ""}
     ${delivers ? `<div><h3>${esc(t.delivery)}</h3><p>${esc(areas.join(", "))}</p><p>${[
       c.deliveryCharge ? t.charge(inr(c.deliveryCharge)) + (c.freeAbove ? `, ${t.freeAbove(inr(c.freeAbove))}` : "") : "",
       c.minOrder ? t.minOrder(inr(c.minOrder)) : ""].filter(Boolean).map(esc).join("<br>")}</p></div>` : ""}
   </div>
 </section>` : ""}
 </main>
-<footer><span>${esc(c.name)}</span>${canOrder ? `<a href="${orderUrl}">${esc(t.order)}</a>` : ""}</footer>
+<footer><span>${esc(name)}</span>${canOrder ? `<a href="${orderUrl}">${esc(t.order)}</a>` : ""}</footer>
 </body></html>`;
 }

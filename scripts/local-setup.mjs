@@ -13,6 +13,7 @@ import { loadEnvFile } from "node:process";
 import { fileURLToPath } from "node:url";
 import { createDb } from "../services/core-mcp/src/db.mjs";
 import { seedDemo } from "../services/core-mcp/src/seed.mjs";
+import { restaurantFiles, saveRestaurant } from "./restaurants.mjs";
 import { refuseOtherProject, setupDatabase } from "./setup-database.mjs";
 
 const envFile = fileURLToPath(new URL("../.env", import.meta.url));
@@ -62,8 +63,10 @@ try {
     adminUrl, password: process.env.CORE_APP_DB_PASSWORD });
   console.log(`${created ? "Created" : "Checked"} the restaurent schemas. New migrations: ${applied.length}.`);
 
+  const real = [];
   const db = await createDb({ databaseUrl: adminUrl });
   try {
+    for (const r of restaurantFiles()) real.push(await saveRestaurant(db, r));
     const seed = await seedDemo(db, { force: process.argv.includes("--reset") });
     if (seed.alreadySeeded) console.log("The demo restaurant is already there.");
     else {
@@ -77,6 +80,7 @@ try {
   console.log("\nNext: npm run dev:core, and in a second window npm run dev:web.");
   console.log("Web shop: http://localhost:8080/r/demo-dosa-house");
   console.log("Website:  http://localhost:8080/site/demo-dosa-house");
+  for (const r of real) console.log(`${r.name}: http://localhost:8080/site/${r.slug}`);
 } catch (err) {
   const offline = err.code === "ECONNREFUSED" || err.errors?.some((e) => e.code === "ECONNREFUSED");
   console.error(`\nSetup stopped: ${offline

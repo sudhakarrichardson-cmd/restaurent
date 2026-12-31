@@ -2089,13 +2089,21 @@ const CONFIG_FIELDS = {
 };
 // Words and pictures of the public website (apps/web/site.mjs). A picture is
 // an https address or a file served by the web shop itself.
+const isPhone = (v) => /^\+[1-9][0-9]{7,14}$/.test(v);
+const isPhoto = (v) => isWebUrl(v) || /^\/photos\/[\w.-]+$/.test(v);
+const isDish = (d) => isPlainObject(d) && typeof d.name === "string" && d.name.trim() !== ""
+  && Object.entries(d).every(([k, v]) => typeof v === "string" && v.length <= (k === "photo_url" ? 500 : 80)
+    && (k === "photo_url" ? isPhoto(v) : ["name", "name_te"].includes(k)));
 const WEBSITE_FIELDS = {
+  nameTe: textField("name_te", 120),
+  morePhones: listField("more_phones", (v) => typeof v === "string" && isPhone(v), { max: 5 }),
+  dishes: listField("dishes", isDish, { max: 40 }),
   tagline: textField("tagline", 120), taglineTe: textField("tagline_te", 120),
   story: textField("story", 3000), storyTe: textField("story_te", 3000),
   address: textField("address", 300), addressTe: textField("address_te", 300),
   mapUrl: orNull("map_url", (v) => isWebUrl(v)),
-  heroPhotoUrl: orNull("hero_photo_url", (v) => isWebUrl(v) || /^\/photos\/[\w.-]+$/.test(v)),
-  storyPhotoUrl: orNull("story_photo_url", (v) => isWebUrl(v) || /^\/photos\/[\w.-]+$/.test(v)),
+  heroPhotoUrl: orNull("hero_photo_url", (v) => isPhoto(v)),
+  storyPhotoUrl: orNull("story_photo_url", (v) => isPhoto(v)),
 };
 const DELIVERY_FIELDS = {
   flatChargePaise: paiseField("flat_charge_paise"),

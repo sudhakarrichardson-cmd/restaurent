@@ -1,0 +1,37 @@
+{
+  "slug": "rkdhaba",
+  "name": "RK Family Dhaba",
+  "phone": "+918555899499",
+  "branding": {
+    "primary_color": "#1a7c2e"
+  },
+  "website": {
+    "name_te": "ఆర్.కె. ఫ్యామిలీ డాబా",
+    "tagline": "Your family's favorite dhaba destination",
+    "tagline_te": "మీ కుటుంబానికి ఇష్టమైన డాబా",
+    "story": "RK Family Dhaba is on Trunk Road in Autonagar, Musunuru, just outside Kavali, opposite the Maruti car showroom.\n\nWe serve biryani, mutton fry on a banana leaf, fresh rotis and naan, veg Manchuria and kheer, for families and for travellers on the road.",
+    "story_te": "ఆర్.కె. ఫ్యామిలీ డాబా కావలి దగ్గర ముసునూరులో, ఆటోనగర్ ట్రంక్‌రోడ్‌పై, మారుతి కార్ షోరూం ఎదురుగా ఉంది.\n\nబిర్యానీ, అరటి ఆకుపై మటన్ ఫ్రై, తాజా రొట్టెలు, నాన్, వెజ్ మంచూరియా, పాయసం మా దగ్గర దొరుకుతాయి. కుటుంబాలకు, ప్రయాణికులకు స్వాగతం.",
+    "address": "Opposite Maruti Car Showroom\nAutonagar, Trunk Road\nMusunuru, Kavali\nSPSR Nellore, Andhra Pradesh",
+    "address_te": "మారుతి కార్ షోరూం ఎదురు\nఆటోనగర్, ట్రంక్‌రోడ్\nముసునూరు, కావలి\nSPSR నెల్లూరు, ఆంధ్రప్రదేశ్",
+    "more_phones": [
+      "+919440529600",
+      "+918885105888"
+    ],
+    "dishes": [
+      { "name": "Chicken Biryani", "name_te": "చికెన్ బిర్యానీ", "photo_url": "/photos/rkdhaba-chicken-biryani.jpg" },
+      { "name": "Mutton Fry", "name_te": "మటన్ ఫ్రై", "photo_url": "/photos/rkdhaba-mutton-fry.jpg" },
+      { "name": "Naan", "name_te": "నాన్", "photo_url": "/photos/rkdhaba-naan.jpg" },
+      { "name": "Kheer", "name_te": "పాయసం", "photo_url": "/photos/rkdhaba-kheer.jpg" },
+      { "name": "Veg Manchuria", "name_te": "వెజ్ మంచూరియా", "photo_url": "/photos/rkdhaba-veg-manchuria.jpg" },
+      { "name": "Fresh Rotis", "name_te": "తాజా రొట్టెలు", "photo_url": "/photos/rkdhaba-fresh-rotis.jpg" },
+      { "name": "Chicken Curry", "name_te": "చికెన్ కర్రీ" },
+      { "name": "Fried Chicken", "name_te": "ఫ్రైడ్ చికెన్" },
+      { "name": "Veg Thali", "name_te": "వెజ్ థాలీ" },
+      { "name": "Roti & Dal", "name_te": "రోటీ, పప్పు" },
+      { "name": "Gobi Manchurian", "name_te": "గోబీ మంచూరియన్" },
+      { "name": "Pulao", "name_te": "పులావ్" },
+      { "name": "Fresh Juices", "name_te": "తాజా జ్యూస్‌లు" },
+      { "name": "Lassi", "name_te": "లస్సీ" }
+    ]
+  }
+}
