@@ -8,6 +8,9 @@ cd "$(dirname "$0")/.."
 out=$(mkdir -p "$1" && cd "$1" && pwd)
 logs=$(mktemp -d)
 
+# The throwaway database's port, not the 55322 of a real PC.
+export LOCAL_DB_PORT=54322
+
 # Server and database, set up with the same command as on the user's computer.
 node scripts/local-setup.mjs > "$logs/first.txt"
 sed -i -e 's/^LOGIN_CODE_SENDER=.*/LOGIN_CODE_SENDER=email/' \
