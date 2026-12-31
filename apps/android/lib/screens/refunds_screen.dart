@@ -53,7 +53,7 @@ class _RefundsScreenState extends LivePageState<RefundsScreen> {
         fields: [
           const Ask.toggle('full', 'The whole order'),
           for (final (i, l) in lines.indexed)
-            Ask.whole('$i', '${l['name']} (ordered ${l['qty']})', optional: true),
+            Ask.whole('$i', '${l['qty']} × ${l['name']}', optional: true),
           const Ask.toggle('delivery', 'The delivery charge too'),
         ],
         save: (v) async {

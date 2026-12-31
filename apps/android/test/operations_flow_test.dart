@@ -226,7 +226,7 @@ void main() {
     await d.tapText('Refund an order');
     await d.type('Order number', '$number');
     await d.tapText('Find');
-    await d.type('$_dish (ordered 2)', '1');
+    await d.type('2 × $_dish', '1');
     await d.shot('refund-choose');
     await d.tapText('Next');
     await d.see('Give back Rs.');
