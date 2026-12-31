@@ -142,6 +142,7 @@ export function normConfig(d = {}, tenantSlug = "") {
     whatsapp: pub.whatsapp ?? null,
     branchId: d.branchId ?? branch?.id ?? null,
     branchName: branch?.name ?? null,
+    timezone: pub.timezone ?? null,
     branches: (d.branches ?? []).map((b) => ({
       id: b.id, name: b.name, status: b.status ?? "active",
     })),
@@ -215,6 +216,16 @@ const localDateStr = (v) => { const d = new Date(v);
 // must filter client-side or tomorrow's slots appear under "Today".
 export const slotsForDate = (slots, dateStr) =>
   slots.filter((s) => localDateStr(s.start) === dateStr);
+
+// The meal to show first, by the clock at the restaurant and not on the
+// customer's device. Without a usable timezone: India, like Core.
+export function mealAt(now, timeZone) {
+  const hourIn = (zone) => Number(new Intl.DateTimeFormat("en-GB",
+    { timeZone: zone, hour: "2-digit", hourCycle: "h23" }).format(now));
+  let h;
+  try { h = hourIn(timeZone || "Asia/Kolkata"); } catch { h = hourIn("Asia/Kolkata"); }
+  return h < 11 ? "breakfast" : h < 16 ? "lunch" : h < 18 ? "snacks" : "dinner";
+}
 
 export function normOrder(d = {}) {
   return {
