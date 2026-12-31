@@ -11,7 +11,7 @@ import { createCoreClient, configPayload, menuPayload, slotsPayload,
   otpRequestPayload, otpVerifyPayload, cartLines, cartQuotePayload,
   orderPlacePayload, manualOrderPayload, canTakeManualOrders,
   manualCustomerRequired,
-  paymentMethodFor, normConfig, normMenu, normQuote,
+  paymentMethodFor, paymentChoiceEnabled, normConfig, normMenu, normQuote,
   normSlot, slotsForDate, mealAt, normOrder } from "./core-api.js";
 
 let core, web, deadWeb, base, deadBase;
@@ -356,4 +356,19 @@ test("hardening: CSP without inline script, body limit, no internal address leak
     assert.doesNotMatch(await res.text(), /127\.0\.0\.1/);
   }
   assert.equal((await fetch(base + "/%E0%A4%A")).status, 400);
+});
+
+test("online payment is offered only with the switch on and a company connected", () => {
+  const config = (on, ready) => normConfig({ onlinePayment: ready ? { ready: true } : null,
+    public: { modules: { online_payment: on } } }, "x");
+  assert.equal(paymentMethodFor("delivery", "online", config(true, true).paymentMethods), "online_now");
+  for (const c of [config(false, true), config(true, false)]) {
+    assert.equal(paymentChoiceEnabled("delivery", "online", c.paymentMethods), false);
+  }
+  assert.equal(paymentChoiceEnabled("takeaway", "online", undefined), false);
+  const o = normOrder({ orderId: "1", state: "placed", paymentMethod: "online_now", paymentState: "payment_pending",
+    refunds: [{ amountPaise: 1050, state: "done", creditNote: { number: "DEM/CN1" } }] });
+  assert.equal(o.payNow, true);
+  assert.deepEqual(o.refunds, [{ amount: 10.5, state: "done", creditNote: "DEM/CN1" }]);
+  assert.equal(normOrder({ ...o.raw, paymentState: "paid" }).payNow, false);
 });

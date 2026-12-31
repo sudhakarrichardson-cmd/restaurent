@@ -63,6 +63,21 @@ const I18N = {
     sessionExpired:"Please log in again to continue.", orderingOff:"Online ordering is off right now. Please call the restaurant.",
     closedNow:"The restaurant is closed right now. You can schedule an order instead.",
     invoice:"Invoice",
+    bookTable:"Book a table", howMany:"How many people?", date:"Date", bookNote:"Anything we should know? (optional)",
+    bookWhy:"The restaurant confirms your booking.", askTable:"Ask for this table", loginToBook:"Login with OTP to book",
+    chooseTime:"Please choose a time.", noTables:"No table is free on this day. Please try another day.",
+    bookingAsked:"Booking sent. The restaurant will answer soon.", bookingSure:"Booking confirmed.",
+    booking:"Booking", people:"people", cancelBooking:"Cancel booking", acceptTime:"Accept this time",
+    cancelBookingConfirm:"Cancel this table booking?",
+    booking_requested:"Waiting for the restaurant", booking_counter_proposed:"Another time is offered",
+    booking_confirmed:"Confirmed", booking_seated:"Seated", booking_completed:"Finished",
+    booking_rejected:"Not possible", booking_cancelled:"Cancelled", booking_expired:"Not answered in time",
+    booking_no_show:"Not used",
+    payOnline:"Pay online now", payNow:(x)=>`Pay ${x} now`, payWhy:"The restaurant accepts your order once it is paid.",
+    testPayment:"Test payment", testPaymentWhy:"No payment company is connected yet. This page stands in for it, and no real money moves.",
+    payOk:"Pay (test)", payFail:"Let the payment fail", payFailed:"The payment did not go through. You can try again.",
+    paid:"Paid online", refundPending:(x)=>`${x} is on its way back to you`, refundDone:(x)=>`${x} was given back`,
+    creditNote:"Credit note",
     sampleOn:"SAMPLE mode on — demo data only.", liveMode:"Live mode.", remove:"Remove",
     decrease:"Decrease quantity", increase:"Increase quantity" },
   te: { skip:"మెనూకు వెళ్ళండి", sampleBanner:"డెమో డేటా — నిజమైన ఆర్డర్ పెట్టబడదు.", tryLive:"లైవ్ ప్రయత్నించండి",
@@ -112,6 +127,21 @@ const I18N = {
     sessionExpired:"కొనసాగడానికి మళ్లీ లాగిన్ అవ్వండి.", orderingOff:"ఆన్‌లైన్ ఆర్డర్లు ఇప్పుడు ఆపివేయబడ్డాయి. రెస్టారెంట్‌కు కాల్ చేయండి.",
     closedNow:"రెస్టారెంట్ ఇప్పుడు మూసివేయబడింది. బదులుగా సమయం ఎంచుకుని ఆర్డర్ పెట్టవచ్చు.",
     invoice:"ఇన్వాయిస్",
+    bookTable:"టేబుల్ బుక్ చేయండి", howMany:"ఎంత మంది?", date:"తేదీ", bookNote:"మాకు చెప్పాల్సింది ఏమైనా ఉందా? (ఐచ్ఛికం)",
+    bookWhy:"మీ బుకింగ్‌ను రెస్టారెంట్ ఖాయం చేస్తుంది.", askTable:"ఈ టేబుల్ కావాలి", loginToBook:"బుక్ చేయడానికి OTPతో లాగిన్ అవ్వండి",
+    chooseTime:"దయచేసి సమయం ఎంచుకోండి.", noTables:"ఈ రోజు టేబుల్ ఖాళీ లేదు. వేరే రోజు చూడండి.",
+    bookingAsked:"బుకింగ్ పంపాం. రెస్టారెంట్ త్వరలో సమాధానం ఇస్తుంది.", bookingSure:"బుకింగ్ ఖాయం అయింది.",
+    booking:"బుకింగ్", people:"మంది", cancelBooking:"బుకింగ్ రద్దు", acceptTime:"ఈ సమయం సరే",
+    cancelBookingConfirm:"ఈ టేబుల్ బుకింగ్ రద్దు చేయాలా?",
+    booking_requested:"రెస్టారెంట్ సమాధానం కోసం", booking_counter_proposed:"వేరే సమయం ఇస్తున్నారు",
+    booking_confirmed:"ఖాయం", booking_seated:"కూర్చున్నారు", booking_completed:"ముగిసింది",
+    booking_rejected:"కుదరలేదు", booking_cancelled:"రద్దు అయింది", booking_expired:"సమయానికి సమాధానం రాలేదు",
+    booking_no_show:"వాడలేదు",
+    payOnline:"ఇప్పుడే ఆన్‌లైన్‌లో చెల్లించండి", payNow:(x)=>`${x} ఇప్పుడు చెల్లించండి`, payWhy:"చెల్లించిన తర్వాత రెస్టారెంట్ మీ ఆర్డర్ తీసుకుంటుంది.",
+    testPayment:"పరీక్ష చెల్లింపు", testPaymentWhy:"ఇంకా ఏ చెల్లింపు కంపెనీ కనెక్ట్ కాలేదు. ఇది దాని బదులు పరీక్ష పేజీ, నిజమైన డబ్బు కదలదు.",
+    payOk:"చెల్లించు (పరీక్ష)", payFail:"చెల్లింపు విఫలం అవ్వాలి", payFailed:"చెల్లింపు పూర్తి కాలేదు. మళ్లీ ప్రయత్నించవచ్చు.",
+    paid:"ఆన్‌లైన్‌లో చెల్లించారు", refundPending:(x)=>`${x} మీకు తిరిగి వస్తోంది`, refundDone:(x)=>`${x} తిరిగి ఇచ్చాం`,
+    creditNote:"క్రెడిట్ నోట్",
     sampleOn:"SAMPLE మోడ్ — డెమో డేటా మాత్రమే.", liveMode:"లైవ్ మోడ్.", remove:"తీసేయండి",
     decrease:"పరిమాణం తగ్గించండి", increase:"పరిమాణం పెంచండి" },
 };
@@ -206,6 +236,7 @@ async function loadConfig() {
   if (!c.deliveryEnabled && c.pickupEnabled) setOrderType("takeaway");
   if (!c.scheduledEnabled) $("#whenSeg [data-when='scheduled']").disabled = true;
   renderPaymentOptions();
+  $("#bookTableBtn").hidden = !c.tableBooking;
 }
 function renderSiteLink() {
   const a = $("#siteLink");
@@ -524,7 +555,8 @@ function renderPaymentOptions() {
   // Disable choices whose backend paymentMethod is not in
   // config public.payment_methods for the current orderType.
   const methods = state.config?.paymentMethods;
-  for (const choice of ["cash", "upi"]) {
+  $("#onlineRow").hidden = !state.config?.onlinePayment;
+  for (const choice of ["cash", "upi", "online"]) {
     const input = $(`#checkoutForm input[name=paymentChoice][value=${choice}]`);
     if (!input) continue;
     input.disabled = !paymentChoiceEnabled(state.orderType, choice, methods);
@@ -646,7 +678,8 @@ $("#otpVerifyForm").addEventListener("submit", async (e) => {
     localStorage.setItem(`pf-token:${state.tenantSlug}`, state.token);
     localStorage.setItem(`pf-customer:${state.tenantSlug}`, JSON.stringify(state.customer));
     renderAuth(); $("#authDialog").close(); toast(t("welcome"));
-    if (state.cart.size && !$("#cartDialog").open) $("#cartDialog").showModal();
+    if ($("#bookDialog").open) showMyBookings();
+    else if (state.cart.size && !$("#cartDialog").open) $("#cartDialog").showModal();
   } catch (err) { showError($("#authError"), errText(err)); }
 });
 function clearLogin() {
@@ -706,6 +739,7 @@ $("#checkoutForm").addEventListener("submit", async (e) => {
     rememberOrder();
     toast(`${t("orderPlaced")}${state.order.number ? " · " + state.order.number : ""}`);
     showTracking();
+    if (state.order.payNow) startPayment();
   } catch (ex) {
     // Keep state.idempotency: a retry of this same checkout must not duplicate.
     if (ex.code === "PRICE_CHANGED") {
@@ -1001,6 +1035,7 @@ function renderTracking(o) {
     o.scheduledFor ? `${t("scheduledFor")} ${fmtDateTime(o.scheduledFor)}` : "",
     ["placed", "accepted", "preparing"].includes(o.status) && state.config?.prepMinutes
       ? t("eta", state.config.prepMinutes) : "",
+    o.paymentMethod === "online_now" && o.paymentState === "paid" ? t("paid") : "",
     o.invoiceNumber ? `${t("invoice")} ${o.invoiceNumber}` : ""].filter(Boolean);
   $("#trackMeta").textContent = meta.join(" · ");
   const cancelled = ["cancelled", "rejected", "void", "no_show"].includes(o.status);
@@ -1018,6 +1053,11 @@ function renderTracking(o) {
   $("#trackLines").innerHTML = o.lines.map((l) => `
     <div class="bill-row"><span>${l.qty} × ${esc(l.name)}${l.sub ? ` <span class="muted">(${esc(l.sub)})</span>` : ""}</span>
     <span>${l.total !== undefined ? esc(inr(l.total)) : ""}</span></div>`).join("");
+  $("#payBox").hidden = !o.payNow;
+  if (o.payNow) $("#payNowBtn").textContent = t("payNow", inr(o.total));
+  $("#refundBox").hidden = !o.refunds?.length;
+  $("#refundBox").innerHTML = (o.refunds ?? []).map((r) => `<p>↩ ${esc(t(r.state === "done" ? "refundDone" : "refundPending", inr(r.amount)))}${
+    r.creditNote ? ` · ${esc(t("creditNote"))} ${esc(r.creditNote)}` : ""}</p>`).join("");
   $("#trackTotal").textContent = o.total !== undefined ? inr(o.total) : "—";
   $("#cancelOrder").hidden = // the server also checks the cancel window
     !["placed", "scheduled_pending_acceptance", "scheduled", "accepted"].includes(o.status);
@@ -1053,6 +1093,123 @@ $("#backToMenu").onclick = () => {
   clearInterval(state.pollTimer);
   $("#trackingView").hidden = true; $("#menuView").hidden = false; renderCartBar();
 };
+
+/* ---------- pay online ---------- */
+// Core opens the payment and only the payment company can say it is paid;
+// this page never does. The one checkout there is so far is the test page.
+let payAttempt = null;
+async function startPayment() {
+  showError($("#trackError"), "");
+  try {
+    payAttempt = await tool("payment_online_start", { orderId: state.order.id });
+    if (payAttempt.checkout?.type !== "standin") throw new ApiError(t("paymentUnavailable"));
+    $("#payAmount").textContent = inr(payAttempt.amountPaise / 100);
+    showError($("#payError"), "");
+    $("#payDialog").showModal();
+  } catch (e) { showError($("#trackError"), errText(e)); }
+}
+async function finishPayment(outcome) {
+  $("#payOk").disabled = $("#payFail").disabled = true;
+  try {
+    await tool("payment_test_complete", { attemptId: payAttempt.attemptId, outcome });
+    $("#payDialog").close();
+    if (outcome === "failed") showError($("#trackError"), t("payFailed"));
+    await pollStatus(true);
+  } catch (e) { showError($("#payError"), errText(e)); } finally { $("#payOk").disabled = $("#payFail").disabled = false; }
+}
+$("#payNowBtn").onclick = startPayment;
+$("#payOk").onclick = () => finishPayment("paid");
+$("#payFail").onclick = () => finishPayment("failed");
+
+/* ---------- table booking ---------- */
+const book = { party: 2, max: 12, startsAt: null, key: null, seq: 0 };
+const BOOKING_OPEN = ["requested", "counter_proposed", "confirmed"];
+function renderBookButton() {
+  $("#partyOut").textContent = book.party;
+  $("#bookSubmit").textContent = state.token ? t("askTable") : t("loginToBook");
+}
+async function loadTimes() {
+  const seq = ++book.seq, box = $("#bookTimes"), date = $("#bookDate").value;
+  book.key = null;
+  renderBookButton();
+  box.innerHTML = `<p class="muted">${esc(t("loadingSlots"))}</p>`;
+  try {
+    const d = await tool("reservation_availability", { tenantSlug: state.tenantSlug,
+      ...(state.config?.branchId ? { branchId: state.config.branchId } : {}),
+      ...(date ? { date } : {}), partySize: book.party });
+    if (seq !== book.seq) return;
+    book.max = d.maxParty;
+    const input = $("#bookDate");
+    input.min = d.today; input.value = d.date;
+    input.max = new Date(Date.parse(d.today) + d.daysAhead * 86400000).toISOString().slice(0, 10);
+    if (!d.times.some((x) => x.available && x.startsAt === book.startsAt)) book.startsAt = null;
+    box.innerHTML = d.times.some((x) => x.available) ? d.times.map((x) => `<button type="button" data-time="${esc(x.startsAt)}"
+      ${x.available ? "" : "disabled"} aria-pressed="${x.startsAt === book.startsAt}">${esc(restaurantTime(x.startsAt))}
+      <small>${esc(t(x.available ? "available" : "full"))}</small></button>`).join("") : `<p class="muted">${esc(t("noTables"))}</p>`;
+    $$("#bookTimes [data-time]").forEach((b) => { b.onclick = () => {
+      book.startsAt = b.dataset.time; book.key = null;
+      $$("#bookTimes [data-time]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    }; });
+  } catch (e) { if (seq === book.seq) { box.innerHTML = ""; showError($("#bookError"), errText(e)); } }
+}
+const restaurantTime = (at, more = {}) => new Date(at).toLocaleString(state.lang === "te" ? "te-IN" : "en-IN",
+  { timeZone: state.config?.timezone || "Asia/Kolkata", hour: "numeric", minute: "2-digit", ...more });
+async function showMyBookings() {
+  renderBookButton();
+  const box = $("#myBookings");
+  if (!state.token || (state.customer?.role ?? "customer") !== "customer") { box.innerHTML = ""; return; }
+  try {
+    const { reservations } = await tool("reservation_list", {});
+    const shown = reservations.filter((r) => BOOKING_OPEN.includes(r.state)).concat(
+      reservations.filter((r) => !BOOKING_OPEN.includes(r.state)).slice(0, 1));
+    box.innerHTML = shown.map((r) => `<div class="card booking">
+      <strong>${esc(t("booking"))} ${esc(r.number)} · ${esc(t(`booking_${r.state}`))}</strong>
+      <p>${esc(restaurantTime(r.startsAt, { weekday: "short", day: "numeric", month: "short" }))} · ${esc(r.partySize)} ${esc(t("people"))}</p>
+      ${r.reason ? `<p class="muted">${esc(r.reason)}</p>` : ""}
+      ${BOOKING_OPEN.includes(r.state) ? `<div class="row-gap">
+        ${r.state === "counter_proposed" ? `<button type="button" class="btn btn-primary" data-booking="${esc(r.id)}" data-to="confirmed">${esc(t("acceptTime"))}</button>` : ""}
+        <button type="button" class="btn btn-danger-outline" data-booking="${esc(r.id)}" data-to="cancelled">${esc(t("cancelBooking"))}</button></div>` : ""}
+    </div>`).join("");
+    $$("#myBookings [data-booking]").forEach((b) => { b.onclick = async () => {
+      if (b.dataset.to === "cancelled" && !confirm(t("cancelBookingConfirm"))) return;
+      try { await tool("reservation_update", { reservationId: b.dataset.booking, state: b.dataset.to }); } catch (e) { showError($("#bookError"), errText(e)); }
+      showMyBookings(); loadTimes();
+    }; });
+  } catch (e) { box.innerHTML = ""; if (e.code === "UNAUTHENTICATED") { clearLogin(); renderAuth(); renderBookButton(); } }
+}
+$("#bookTableBtn").onclick = () => {
+  showError($("#bookError"), "");
+  const nameInput = $("#bookForm input[name=name]");
+  nameInput.value ||= $("#checkoutForm input[name=customerName]").value || state.customer?.name || "";
+  $("#bookDialog").showModal();
+  loadTimes(); showMyBookings();
+};
+$("#partyMinus").onclick = () => { book.party = Math.max(1, book.party - 1); loadTimes(); };
+$("#partyPlus").onclick = () => { book.party = Math.min(book.max, book.party + 1); loadTimes(); };
+$("#bookDate").addEventListener("change", () => loadTimes());
+$("#bookForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = $("#bookError"), fd = new FormData(e.target); showError(err, "");
+  if (!book.startsAt) return showError(err, t("chooseTime"));
+  if (!state.token) { renderAuth(); $("#authDialog").showModal(); return; }
+  const name = String(fd.get("name") || "").trim(), note = String(fd.get("note") || "").trim();
+  if (!name) return showError(err, t("needName"));
+  // The same key on a second try, so that one booking is made.
+  book.key ||= newIdempotencyKey();
+  $("#bookSubmit").disabled = true;
+  try {
+    const r = await tool("reservation_create", { startsAt: book.startsAt, partySize: book.party, name,
+      ...(note ? { note } : {}), idempotencyKey: book.key });
+    book.startsAt = null;
+    toast(t(r.state === "confirmed" ? "bookingSure" : "bookingAsked"));
+    await Promise.all([showMyBookings(), loadTimes()]);
+    $("#bookDialog .drawer-body").scrollTo({ top: 0 });
+  } catch (ex) {
+    if (ex.code === "UNAUTHENTICATED") { clearLogin(); renderAuth(); $("#authDialog").showModal(); }
+    showError(err, errText(ex));
+    if (["SLOT_FULL", "SLOT_CLOSED"].includes(ex.code)) loadTimes();
+  } finally { $("#bookSubmit").disabled = false; }
+});
 
 /* ---------- sample mode / wiring / init ---------- */
 const DEMO_ALLOWED = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);

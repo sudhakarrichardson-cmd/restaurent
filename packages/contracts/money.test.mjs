@@ -338,3 +338,16 @@ test('credit_note_required only when invoice was issued', () => {
   const unspecified = refundQuote(snap, { full: true }, { amount_paid_paise: 10000 });
   assert.equal(unspecified.credit_note_required, false);
 });
+
+// The staff app prices orders itself while it has no internet
+// (apps/android/lib/offline/money.dart). Both sides must agree with this file.
+test('money-vectors.json, shared with the Android app, matches quoteCart', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const cases = JSON.parse(await readFile(new URL('./money-vectors.json', import.meta.url), 'utf8'));
+  assert.ok(cases.length >= 50);
+  for (const { input, expected } of cases) {
+    let got;
+    try { got = quoteCart(input); } catch (err) { got = { error: err.code }; }
+    assert.deepEqual(JSON.parse(JSON.stringify(got)), expected);
+  }
+});

@@ -9,6 +9,7 @@
 //   GET  /api/orders/:id/status       polling status (Bearer token)
 //   POST /pa/inbound                  PA Connector (HMAC, docs/pa-connector.md)
 //   POST /channel/:action             chat gateway (HMAC, chat.mjs)
+//   POST /payments/webhook            the payment company's signed messages
 //   POST /mcp                         MCP for the chat agents (mcp.mjs);
 //                                     takes a chat token only
 //
@@ -35,6 +36,8 @@ import {
 import { paInbound } from "./pa-connector.mjs";
 import { channelCall } from "./chat.mjs";
 import { chatActor, handleMcp } from "./mcp.mjs";
+import "./operations.mjs";
+import { paymentWebhook } from "./payments.mjs";
 
 function log(level, msg, extra = {}) {
   console.log(JSON.stringify({ ts: new Date().toISOString(), level, service: "core-mcp", msg, ...extra }));
@@ -181,7 +184,7 @@ export function createCoreServer(options = {}) {
           service: "core-mcp", phase: "vertical-slice",
           endpoints: ["/health", "POST /api/auth/otp/request", "POST /api/auth/otp/verify",
             "POST /api/auth/activation/redeem", "POST /api/tools/:tool",
-            "GET /api/orders/:id/status", "POST /pa/inbound", "POST /channel/:action", "POST /mcp"],
+            "GET /api/orders/:id/status", "POST /pa/inbound", "POST /channel/:action", "POST /payments/webhook", "POST /mcp"],
           tools: Object.keys(TOOLS),
         });
       }
@@ -196,6 +199,12 @@ export function createCoreServer(options = {}) {
         // which limits each sender.
         return ok(req, res, await channelCall(await getDb(), {
           action: channelMatch[1], headers: req.headers, rawBody: await readRawBody(req) }));
+      }
+
+      if (req.method === "POST" && url.pathname === "/payments/webhook") {
+        // The signature is over the exact raw body.
+        return ok(req, res, await paymentWebhook(await getDb(), {
+          headers: req.headers, rawBody: await readRawBody(req) }));
       }
 
       const address = clientAddress(req);

@@ -34,7 +34,7 @@ class KotAutoPrinter extends ChangeNotifier {
       if (_session.settings.printerAddress.isEmpty) {
         throw PrinterUnavailable('Choose a printer first.');
       }
-      _remember((await _session.api.kotList()).map((o) => o.orderId));
+      remember((await _session.api.kotList()).map((o) => o.orderId));
     }
     _enabled = on;
     problem = null;
@@ -56,7 +56,10 @@ class KotAutoPrinter extends ChangeNotifier {
         return; // Offline: the screens show that; try again next time.
       }
       for (final order in orders) {
-        if (order.state == 'ready' || _printed.contains(order.orderId)) continue;
+        if (order.state == 'ready' || order.alreadyPrinted ||
+            _printed.contains(order.orderId)) {
+          continue;
+        }
         if (!_enabled) return;
         await printNow(order);
       }
@@ -73,7 +76,7 @@ class KotAutoPrinter extends ChangeNotifier {
     final kot = KotDocument.fromKotOrder(order, tenantName: _session.tenantName);
     await _session.printer
         .printBytes(kot.toBytes(), address: _session.settings.printerAddress);
-    _remember([order.orderId]);
+    remember([order.orderId]);
     await _session.save();
   }
 
@@ -83,7 +86,7 @@ class KotAutoPrinter extends ChangeNotifier {
     await poll();
   }
 
-  void _remember(Iterable<String> ids) {
+  void remember(Iterable<String> ids) {
     _printed.addAll(ids);
     while (_printed.length > _remembered) {
       _printed.remove(_printed.first);
@@ -103,6 +106,6 @@ class KotAutoPrinter extends ChangeNotifier {
     if (saved is! Map) return;
     _enabled = saved['enabled'] == true;
     final ids = saved['printed'];
-    if (ids is List) _remember(ids.whereType<String>());
+    if (ids is List) remember(ids.whereType<String>());
   }
 }

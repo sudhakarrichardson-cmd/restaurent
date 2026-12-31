@@ -94,8 +94,7 @@ Android: see `apps/android/README.md`. CI builds an installable test APK
 - **First slice (§18.11):** backend done (activation + OTP, menu/sessions,
   server-side `cart_quote` + GST, scheduled slots, order lifecycle,
   KOT/delivery role views, cash/UPI-on-delivery, audit, RLS tests).
-  Deferred: online payment, inventory,
-  employee, reservations, offline, wizard/billing, full console.
+  Deferred: wizard/billing, full console.
 
 - **Phase 1 (`0007_phase1_core.sql`):** GST invoices numbered at
   acceptance, owner settings and module switches (`config_update`), staff
@@ -131,6 +130,11 @@ Android: see `apps/android/README.md`. CI builds an installable test APK
   endpoint, a WhatsApp/Telegram gateway, voice, human handover, PA
   registration command. See [docs/chat-and-agents.md](docs/chat-and-agents.md).
   Not done: a test with real WhatsApp, Telegram, speech or Claude accounts.
+- **Phase 3 (`0011` to `0015`):** stock and purchase orders, attendance,
+  shifts and tasks, table bookings, refunds with credit notes, reports, and
+  orders taken without internet. Online payment works against a stand-in on a
+  PC only; no payment company is connected. See
+  [docs/restaurant-operations.md](docs/restaurant-operations.md).
 
 ## Secrets
 

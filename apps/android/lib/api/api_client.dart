@@ -21,6 +21,12 @@ class ApiException implements Exception {
   final String code;
   final String message;
   final int? statusCode;
+
+  /// The request did not reach Core, or Core's answer did not reach us. Then
+  /// nobody knows whether it was done, so it is sent again with its own key.
+  bool get isConnection =>
+      const {'NETWORK', 'TIMEOUT', 'BAD_RESPONSE'}.contains(code) ||
+      (statusCode ?? 0) >= 500;
   @override
   String toString() => message.isEmpty ? code : '$code: $message';
 }
@@ -72,6 +78,10 @@ class RestaurantApi {
   /// hours, or the owner suspended this person).
   void Function(String message)? onSignedOut;
 
+  /// Every answer from the server, and every time there was none.
+  void Function(String tool, Json data)? onAnswer;
+  void Function()? onNoConnection;
+
   Future<Json> _post(String path, Json body, {bool auth = true}) async {
     final uri = Uri.parse('${settings.normalizedBase}$path');
     final sentToken = auth ? token : null;
@@ -110,13 +120,13 @@ class RestaurantApi {
         onSignedOut?.call(failure.message);
       }
       throw failure;
-    } on SocketException catch (e) {
+    } on IOException catch (e) {
       if (settings.normalizedBase.startsWith('https:')) {
         throw ApiException('NETWORK',
             'No connection to the server. Check the internet on this phone.');
       }
       throw ApiException('NETWORK',
-          'Cannot reach ${settings.normalizedBase} (${e.message}). '
+          'Cannot reach ${settings.normalizedBase} (${e is SocketException ? e.message : 'connection lost'}). '
           'Emulator default is 10.0.2.2; on a phone use the PC LAN IP in Settings.');
     } on TimeoutException {
       throw ApiException('TIMEOUT', 'Server did not respond in time. Retry.');
@@ -125,8 +135,16 @@ class RestaurantApi {
     }
   }
 
-  Future<Json> tool(String name, [Json args = const {}]) =>
-      _post('/api/tools/$name', args);
+  Future<Json> tool(String name, [Json args = const {}]) async {
+    try {
+      final data = await _post('/api/tools/$name', args);
+      onAnswer?.call(name, data);
+      return data;
+    } on ApiException catch (e) {
+      if (e.isConnection) onNoConnection?.call();
+      rethrow;
+    }
+  }
 
   // ---- Activation + auth -------------------------------------------------
   // Backend order of operations: request OTP first (needs phone +

@@ -19,7 +19,9 @@ class KotDocument {
 
   factory KotDocument.fromKotOrder(KotOrder o, {String tenantName = ''}) =>
       KotDocument(
-        orderNumber: '${o.orderNumber}',
+        orderNumber: o.offlineNumber == null
+            ? '${o.orderNumber}'
+            : '${o.orderNumber} (${o.offlineNumber})',
         orderType: o.orderType,
         items: o.items,
         tenantName: tenantName,
@@ -111,8 +113,10 @@ class BillDocument {
     this.collectAmountPaise,
     this.paymentState = '',
     this.dateLabel = '',
+    this.notice,
   });
   final String tenantName, orderNumber, paymentState, dateLabel;
+  final String? notice;
   final String? invoiceNumber, invoiceType, gstin, sellerName, sellerAddress;
   final String? customerName, deliveryAddress;
 
@@ -132,7 +136,7 @@ class BillDocument {
   /// igst_total_paise, delivery.total_paise). GST lines come from that
   /// snapshot only; when it is absent they are omitted, never fabricated.
   factory BillDocument.fromQueueOrder(QueueOrder o,
-      {required String tenantName}) {
+      {required String tenantName, String? number, String? notice}) {
     final quote = o.quote ?? const <String, dynamic>{};
     int? opt(String key) =>
         quote[key] is num ? (quote[key] as num).round() : null;
@@ -156,7 +160,8 @@ class BillDocument {
     final delivery = quote['delivery'];
     return BillDocument(
       tenantName: tenantName,
-      orderNumber: '${o.orderNumber}',
+      orderNumber: number ?? '${o.orderNumber}',
+      notice: notice,
       gstin: o.invoice?.gstin,
       invoiceNumber: o.invoice?.number,
       invoiceType: o.invoice?.type,
@@ -255,6 +260,11 @@ class BillDocument {
     if (paymentState.isNotEmpty) {
       lines.add(ReceiptLine('Payment: ${prettyState(paymentState)}'));
     }
+    if (notice != null) {
+      for (final w in wrapText(notice!)) {
+        lines.add(ReceiptLine(w));
+      }
+    }
     lines.addAll(const [
       ReceiptLine('------------------------------------------------'),
       ReceiptLine('Thank you!', align: ReceiptAlign.center),
@@ -271,5 +281,65 @@ class BillDocument {
       .cut()
       .build();
 
+  String toText() => receiptLines().map((l) => l.text).join('\n');
+}
+
+/// Printed proof of a refund on a numbered invoice, from the figures the
+/// server froze with it.
+class CreditNoteDocument {
+  const CreditNoteDocument(this.refund, this.tenantName);
+  final Json refund;
+  final String tenantName;
+
+  List<ReceiptLine> receiptLines() {
+    final note = (refund['creditNote'] as Map).cast<String, dynamic>();
+    final seller = note['seller'] as Map? ?? const {};
+    final figures = note['snapshot'] as Map? ?? const {};
+    int money(String key) => (figures[key] as num?)?.round() ?? 0;
+    const rule = ReceiptLine('------------------------------------------------');
+    return [
+      ReceiptLine(tenantName, align: ReceiptAlign.center, bold: true, big: true),
+      if (seller['legalName'] != null)
+        ReceiptLine('${seller['legalName']}', align: ReceiptAlign.center),
+      if (seller['address'] != null)
+        for (final w in wrapText('${seller['address']}'))
+          ReceiptLine(w, align: ReceiptAlign.center),
+      if (seller['gstin'] != null)
+        ReceiptLine('GSTIN: ${seller['gstin']}', align: ReceiptAlign.center),
+      const ReceiptLine('CREDIT NOTE', align: ReceiptAlign.center, bold: true),
+      ReceiptLine('Number: ${note['number']}'),
+      ReceiptLine('Date: ${formatWhen(note['issuedAt'] as String?, year: true)}'),
+      ReceiptLine('Order: ${refund['orderNumber']}'),
+      if (note['against'] != null)
+        ReceiptLine('For invoice: ${note['against']}'),
+      if (note['invoiceIssuedAt'] != null)
+        ReceiptLine('Invoice date: '
+            '${formatWhen(note['invoiceIssuedAt'] as String?, year: true)}'),
+      for (final w in wrapText('Reason: ${refund['reason']}')) ReceiptLine(w),
+      rule,
+      for (final l in (figures['lines'] as List? ?? const []).whereType<Map>())
+        ReceiptLine(twoCol('${l['qty']} x ${l['name']}',
+            formatPaise((l['gross_paise'] as num).round()))),
+      if (figures['delivery'] is Map)
+        ReceiptLine(twoCol('Delivery charge',
+            formatPaise(((figures['delivery'] as Map)['gross_paise'] as num).round()))),
+      rule,
+      ReceiptLine(twoCol('Taxable value', formatPaise(money('taxable_total_paise')))),
+      for (final (label, key) in const [
+        ('CGST', 'cgst_total_paise'), ('SGST', 'sgst_total_paise'),
+        ('IGST', 'igst_total_paise'),
+      ])
+        if (money(key) > 0) ReceiptLine(twoCol(label, formatPaise(money(key)))),
+      ReceiptLine(twoCol('TOTAL', formatPaise(money('refund_total_paise')), 24),
+          bold: true, big: true),
+      if (money('refund_total_paise') != refund['amountPaise'])
+        ReceiptLine(twoCol('Money given back',
+            formatPaise((refund['amountPaise'] as num).round()))),
+      rule,
+    ];
+  }
+
+  List<int> toBytes() =>
+      EscPosBuilder().init().lines(receiptLines()).feed().cut().build();
   String toText() => receiptLines().map((l) => l.text).join('\n');
 }

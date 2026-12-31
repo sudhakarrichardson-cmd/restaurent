@@ -10,6 +10,7 @@ const PEOPLE = {
   new_customer: { phone: "+919000000401", name: "New Customer" },
   telegram_guest: { phone: null, name: "Telegram Guest", channel: "telegram", shares: "+919000000402" },
   owner: { phone: "+919000000011", name: "Demo Owner" },
+  manager: { phone: "+919000000012", name: "Demo Manager" },
   cashier: { phone: "+919000000013", name: "Demo Cashier" },
   chef: { phone: "+919000000014", name: "Demo Chef" },
   delivery: { phone: "+919000000015", name: "Demo Delivery" },

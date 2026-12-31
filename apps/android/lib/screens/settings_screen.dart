@@ -75,6 +75,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
         if (chosen != null) widget.session.setPrinter(chosen.address);
       });
 
+  /// Orders that were not sent yet stay on the phone, but nobody sees them
+  /// until someone of this restaurant logs in here again.
+  Future<void> _leave(VoidCallback go) async {
+    final n = widget.session.offline.waiting.length;
+    if (n > 0) {
+      final sure = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('$n ${n == 1 ? 'order is' : 'orders are'} not sent yet'),
+          content: const Text('They stay on this phone and are sent when '
+              'someone of this restaurant logs in here with internet. Do not '
+              'uninstall the app before that.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: const Text('Back')),
+            FilledButton(
+                onPressed: () => Navigator.pop(c, true),
+                child: const Text('Log out anyway')),
+          ],
+        ),
+      );
+      if (sure != true || !mounted) return;
+    }
+    go();
+    Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
   Future<void> _testPrint() => _try(() async {
         final bytes = EscPosBuilder().init().lines(const [
           ReceiptLine('Printer test',
@@ -159,20 +187,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 32),
               if (session.isLoggedIn) ...[
                 OutlinedButton.icon(
-                  onPressed: () {
-                    session.logout();
-                    Navigator.of(context).popUntil((r) => r.isFirst);
-                  },
+                  onPressed: () => _leave(session.logout),
                   icon: const Icon(Icons.logout),
                   label: const Text('Log out'),
                 ),
                 const SizedBox(height: 12),
               ],
               OutlinedButton.icon(
-                onPressed: () {
-                  session.resetActivation();
-                  Navigator.of(context).popUntil((r) => r.isFirst);
-                },
+                onPressed: () => _leave(session.resetActivation),
                 icon: const Icon(Icons.restart_alt),
                 label: const Text('Reset activation (new code)'),
               ),

@@ -2,11 +2,13 @@ package com.plotfarms.restaurent
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import android.provider.MediaStore
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -32,12 +34,13 @@ class MainActivity : FlutterActivity() {
         MethodChannel(messenger, "plotfarms/printer").setMethodCallHandler(::onPrinterCall)
         val store = SecureStore(applicationContext)
         MethodChannel(messenger, "plotfarms/secure_store").setMethodCallHandler { call, result ->
+            val name = call.argument<String>("name") ?: "session"
             when (call.method) {
-                "read" -> run(storeQueue, result, "STORE") { store.read() }
+                "read" -> run(storeQueue, result, "STORE") { store.read(name) }
                 "write" -> run(storeQueue, result, "STORE") {
-                    store.write(call.argument<String>("value") ?: ""); null
+                    store.write(name, call.argument<String>("value") ?: ""); null
                 }
-                "clear" -> run(storeQueue, result, "STORE") { store.clear(); null }
+                "clear" -> run(storeQueue, result, "STORE") { store.clear(name); null }
                 else -> result.notImplemented()
             }
         }
@@ -91,8 +94,29 @@ class MainActivity : FlutterActivity() {
                 )?.play()
                 result.success(null)
             }
+            "saveDownload" -> run(storeQueue, result, "SAVE") {
+                saveDownload(
+                    call.argument<String>("filename") ?: "report.csv",
+                    call.argument<String>("mimeType") ?: "text/plain",
+                    call.argument<String>("content") ?: "",
+                )
+            }
             else -> result.notImplemented()
         }
+    }
+
+    /** Needs no permission from Android 10 on; false on older phones. */
+    private fun saveDownload(filename: String, mimeType: String, content: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, filename)
+            put(MediaStore.Downloads.MIME_TYPE, mimeType)
+        }
+        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: return false
+        contentResolver.openOutputStream(uri)?.use { it.write(content.toByteArray()) }
+            ?: return false
+        return true
     }
 
     /** Opens the dialler or a map. Never places a call by itself. */

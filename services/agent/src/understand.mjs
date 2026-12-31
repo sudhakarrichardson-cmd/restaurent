@@ -298,7 +298,14 @@ const MEANINGS = {
   feedback: "feedback complaints complaint reviews",
   margin: "margin profit labham laabam konna bought konugolu cost",
   inventory: "stock inventory purchase supplier saruku sarukulu",
-  employee: "attendance salary jeetam shift leave selavu roster hajaru",
+  employee: "attendance salary jeetam shift shifts leave selavu roster hajaru duty clock task tasks",
+  table: "table tables tebul reservation reserve booking bookings seat seats",
+  prep: "prep plan scheduled",
+  used: "used use vaadanu vaadamu vaadaru vaadam vadam ayipoyindi",
+  wasted: "waste wasted spoiled spoilt padesanu paresanu paadaindi paadayindi",
+  arrived: "arrived came received vachindi vachayi vacchindi delivered",
+  counted: "count counted lekka balance",
+  draft: "draft prepare tayaru",
   off: "off stop pause aapu aapandi apandi close mooseyandi band",
   on: "on open teravandi start resume",
 };
@@ -310,17 +317,30 @@ const TESTS = Object.fromEntries(Object.entries(MEANINGS).map(([k, w]) => [k, ha
 export function meaning(text) {
   const all = words(text);
   const m = Object.fromEntries(Object.entries(TESTS).map(([k, test]) => [k, test(all)]));
+  if (/\bpo\s*#?\s*\d+/i.test(text)) m.inventory = true;
+  // "used 2 kg paneer": an amount in a unit is about stock.
+  m.amount = amountIn(text);
+  if (m.amount?.unit && (m.used || m.wasted || m.arrived || m.counted)) m.stockChange = true;
   m.yesterday = YESTERDAY(all);
   m.tomorrow = TOMORROW(all);
   return m;
 }
 
+/** "1.5 kg", "2 లీటర్లు", "300" -> { qty, unit }, or null. */
+export function amountIn(text) {
+  const latin = toLatin(String(text ?? "").toLowerCase());
+  const hit = /(\d+(?:\.\d{1,3})?)\s*(kgs?|kilolu|kilo|kiloolu|kejii?|grams?|graamulu|g|litres?|liters?|liitarlu|liitaru|l|ml|pcs?|pieces?|packets?|pack)?(?![a-z])/.exec(latin);
+  if (hit) return { qty: Number(hit[1]), unit: hit[2] ?? null };
+  const [n] = numbers(text);
+  return n === undefined ? null : { qty: n, unit: /\b(kg|kilo|kiloolu|kilolu|kejii?|liitar\w*|graam\w*)/.exec(latin)?.[1] ?? null };
+}
+
 const TELUGU_IN_LATIN = has(list(`kavali kaavaali ivvandi ivvu cheyyandi cheyandi enta entha unda unnaya naaku naku
-  mee maa anna garu pampandi okati rendu mudu kuda kooda vaddu avunu ledu emunnayi eeroju ninna repu ekkada
-  marchandi pettandi cheppandi unchandi oka okkati konchem chestha inka mariyu daggara tho matladali maatladali matladandi`));
+  maa anna garu pampandi okati rendu mudu kuda kooda vaddu avunu ledu emunnayi eeroju ninna repu ekkada
+  marchandi pettandi cheppandi unchandi oka okkati konchem chestha inka mariyu daggara matladali maatladali matladandi`));
 /** te, en, or null when the message says nothing about it (just a dish name). */
 export function languageOf(text) {
-  if (/[\u0C00-\u0C7F]/.test(text)) return "te";
+  if (/[\u0C00-\u0C7F]|\b(?:tho|mee)\b/i.test(text)) return "te"; // these sound like the English "to" and "my"
   const all = words(text);
   if (TELUGU_IN_LATIN(all)) return "te";
   return has(list(`i want please the is what how need would like my to for your with can you give show have do me order

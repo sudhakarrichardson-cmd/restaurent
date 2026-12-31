@@ -30,6 +30,7 @@
       <button type="button" id="langToggle" class="chip-btn" aria-label="Switch language / భాష మార్చండి">తెలుగు</button>
       <button type="button" id="sampleToggle" class="chip-btn" aria-pressed="false">SAMPLE</button>
       <a id="callBtn" class="chip-btn" href="#" hidden data-i18n="call">Call</a>
+      <button type="button" id="bookTableBtn" class="chip-btn" hidden data-i18n="bookTable">Book a table</button>
       <button type="button" id="takeOrderBtn" class="chip-btn" hidden>Take order</button>
       <button type="button" id="chatsBtn" class="chip-btn" hidden>Chats</button>
       <button type="button" id="authBtn" class="chip-btn" data-i18n="login">Login</button>
@@ -48,6 +49,11 @@
       <p id="trackUpdated" class="muted small" aria-live="polite"></p>
       <div id="trackLines"></div>
       <p class="total-row"><span data-i18n="toPay">To pay</span><strong id="trackTotal"></strong></p>
+      <div id="payBox" class="pay-box" hidden>
+        <p data-i18n="payWhy">The restaurant accepts your order once it is paid.</p>
+        <button type="button" id="payNowBtn" class="btn btn-primary btn-block"></button>
+      </div>
+      <div id="refundBox" class="pay-box" hidden role="status"></div>
       <div class="row-gap">
         <button type="button" id="refreshStatus" class="btn btn-secondary" data-i18n="refresh">Refresh</button>
         <button type="button" id="cancelOrder" class="btn btn-danger-outline" data-i18n="cancelOrder">Request cancellation</button>
@@ -140,6 +146,8 @@
           <span data-i18n="cash">Cash</span><span class="muted small" id="cashHint"></span></label>
         <label class="radio-row"><input type="radio" name="paymentChoice" value="upi">
           <span data-i18n="upi">UPI</span><span class="muted small" id="upiHint"></span></label>
+        <label class="radio-row" id="onlineRow" hidden><input type="radio" name="paymentChoice" value="online">
+          <span data-i18n="payOnline">Pay online now</span></label>
       </fieldset>
       <section class="bill" aria-labelledby="billHeading">
         <h3 id="billHeading" data-i18n="bill">Bill</h3>
@@ -198,6 +206,51 @@
       <p id="loggedInText"></p>
       <button type="button" id="logoutBtn" class="btn btn-secondary" data-i18n="logout">Logout</button>
     </div>
+  </div>
+</dialog>
+<dialog id="payDialog" class="sheet" aria-labelledby="payHeading">
+  <div class="drawer-head">
+    <h2 id="payHeading" data-i18n="testPayment">Test payment</h2>
+    <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+  </div>
+  <div class="drawer-body">
+    <p class="dev-note" data-i18n="testPaymentWhy">No payment company is connected yet. This page stands in for it, and no real money moves.</p>
+    <p class="total-row"><span data-i18n="toPay">To pay</span><strong id="payAmount"></strong></p>
+    <button type="button" id="payOk" class="btn btn-primary btn-block" data-i18n="payOk">Pay (test)</button>
+    <button type="button" id="payFail" class="btn btn-secondary btn-block" data-i18n="payFail">Let the payment fail</button>
+    <p id="payError" class="error" role="alert" hidden></p>
+  </div>
+</dialog>
+<dialog id="bookDialog" class="drawer" aria-labelledby="bookHeading">
+  <div class="drawer-head">
+    <h2 id="bookHeading" data-i18n="bookTable">Book a table</h2>
+    <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+  </div>
+  <div class="drawer-body">
+    <div id="myBookings"></div>
+    <form id="bookForm" novalidate>
+      <fieldset>
+        <legend data-i18n="howMany">How many people?</legend>
+        <div class="stepper-ctl" role="group" aria-label="People">
+          <button type="button" id="partyMinus" aria-label="−1">−</button>
+          <output id="partyOut" aria-live="polite">2</output>
+          <button type="button" id="partyPlus" aria-label="+1">+</button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend data-i18n="when">When?</legend>
+        <label><span data-i18n="date">Date</span><input type="date" id="bookDate" required></label>
+        <div id="bookTimes" class="slot-grid" aria-live="polite"></div>
+      </fieldset>
+      <fieldset>
+        <legend data-i18n="yourDetails">Your details</legend>
+        <label><span data-i18n="name">Name</span><input name="name" autocomplete="name" maxlength="100"></label>
+        <label><span data-i18n="bookNote">Anything we should know? (optional)</span><input name="note" maxlength="300"></label>
+      </fieldset>
+      <p id="bookError" class="error" role="alert" hidden></p>
+      <button type="submit" id="bookSubmit" class="btn btn-primary btn-block"></button>
+      <p class="muted small centre" data-i18n="bookWhy">The restaurant confirms your booking.</p>
+    </form>
   </div>
 </dialog>
 <dialog id="manualDialog" class="drawer" aria-labelledby="manualHeading">

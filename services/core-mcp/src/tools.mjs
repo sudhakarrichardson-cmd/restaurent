@@ -15,8 +15,8 @@ import {
   generateOtp, normalizeCode, normalizePhone, otpHmac, signToken, verifyToken,
 } from "./auth.mjs";
 
-const STAFF = ["owner", "manager", "cashier", "chef", "delivery"];
-const FRONT = ["owner", "manager", "cashier"]; // see prices + queue
+export const STAFF = ["owner", "manager", "cashier", "chef", "delivery"];
+export const FRONT = ["owner", "manager", "cashier"]; // see prices + queue
 
 export const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -47,7 +47,7 @@ export function optionalString(value, field, { max = 500 } = {}) {
 export const iso = (v) => (v == null ? null : new Date(v).toISOString());
 export const num = (v) => (v == null ? null : Number(v));
 
-function requireRole(actor, roles, tool) {
+export function requireRole(actor, roles, tool) {
   if (!actor || !roles.includes(actor.role)) {
     throw new ApiError(
       "FORBIDDEN_SCOPE",
@@ -66,8 +66,11 @@ function dbError(err) {
     NOT_FOUND: 404, FORBIDDEN_SCOPE: 403, VALIDATION_ERROR: 400,
     ACTIVATION_CODE_INVALID: 400, ACTIVATION_CODE_USED: 409,
     ACTIVATION_CODE_EXPIRED: 410, ACTIVATION_CODE_REVOKED: 410,
+    REFUND_EXCEEDS_PAID: 409,
   };
-  if (known[prefix]) return new ApiError(prefix, msg, known[prefix]);
+  if (known[prefix]) {
+    return new ApiError(prefix, msg.slice(msg.indexOf(":") + 1).trim() || msg, known[prefix]);
+  }
   if (err?.code === "23505") return new ApiError("STATE_CONFLICT", "duplicate record", 409);
   if (err?.code === "42501") return new ApiError("FORBIDDEN_SCOPE", msg, 403);
   // Malformed client input reaching Postgres (bad uuid cast, check/FK/
@@ -113,7 +116,7 @@ function provenanceDetail(order) {
   };
 }
 
-async function statusHistory(q, actor, order, state, reason = null) {
+export async function statusHistory(q, actor, order, state, reason = null) {
   const p = provenanceOf(order);
   await q(
     `INSERT INTO restaurent.order_status_history
@@ -217,12 +220,26 @@ export function pricingConfig(publicConfig) {
   };
 }
 
+// Filled in by payments.mjs, which itself builds on this file.
+export const hooks = {
+  onlinePayment: () => null,          // null, or { testMode }
+  orderClosed: async () => null,      // in the closing transaction; returns a refund id
+  sendRefund: async () => {},         // after it is committed
+  beforeQueue: async () => {},
+  orderRefunds: async () => [],
+};
+
 // Module switches (public_config.modules). A switch is a boolean or an
 // { enabled } object; absent means on, so older configs keep working.
 export function moduleEnabled(publicConfig, name) {
   const value = publicConfig?.modules?.[name];
   if (isPlainObject(value)) return value.enabled !== false;
   return value !== false;
+}
+// Modules added in Phase 3 are plug-in: on only when the owner switched them on.
+export function moduleOn(publicConfig, name) {
+  const value = publicConfig?.modules?.[name];
+  return value === true || (isPlainObject(value) && value.enabled === true);
 }
 function assertModule(publicConfig, name) {
   if (!moduleEnabled(publicConfig, name)) {
@@ -688,6 +705,8 @@ export async function getTenantConfig(db, actor, input = {}) {
       configVersion: config.configVersion,
       // Tells the login screen whether to ask for an email address too.
       loginCodeSender: loginCodeSender(),
+      // Null while the module is off or no payment company is connected.
+      onlinePayment: moduleOn(config.public, "online_payment") ? hooks.onlinePayment() : null,
       public: config.public,
       ...(config.staff ? { staff: config.staff } : {}),
       ...(config.owner ? { owner: config.owner } : {}),
@@ -826,6 +845,14 @@ export async function priceCart(q, actor, input) {
   }
   const config = await loadConfig(q, actor);
   const pricing = pricingConfig(config.public);
+  // Set by offline.mjs after the owner or manager looked at an order that was
+  // taken without internet: it stands, whatever changed since.
+  const approved = input._offline?.approved === true;
+  const asTaken = approved ? input._offline.asTaken ?? null : null;
+  if (asTaken) {
+    pricing.delivery.flatChargePaise = asTaken.deliveryPaise;
+    pricing.delivery.freeAbovePaise = null;
+  }
   // Web sends fulfilment: delivery|pickup; contracts use
   // orderType/order_type: delivery|takeaway. Normalise pickup->takeaway.
   const rawType = input.orderType ?? input.order_type ?? input.fulfilment
@@ -834,7 +861,7 @@ export async function priceCart(q, actor, input) {
   if (!["delivery", "takeaway"].includes(orderType)) {
     throw new ApiError("VALIDATION_ERROR", "orderType/fulfilment must be delivery or takeaway/pickup");
   }
-  if (Array.isArray(config.public.order_types)
+  if (!approved && Array.isArray(config.public.order_types)
       && !config.public.order_types.includes(orderType)) {
     throw new ApiError("MODULE_DISABLED",
       `${orderType} orders are switched off for this restaurant`, 403);
@@ -857,12 +884,12 @@ export async function priceCart(q, actor, input) {
 
   const quoteLines = [];
   const snapshots = [];
-  for (const line of requested) {
+  for (const [index, line] of requested.entries()) {
     const item = itemById.get(line.itemId);
-    if (!item || item.status !== "active") {
+    if (!item || (item.status !== "active" && !approved)) {
       throw new ApiError("NOT_FOUND", `menu item not found: ${line.itemId}`, 404);
     }
-    if (!item.is_available) {
+    if (!item.is_available && !approved) {
       throw new ApiError("OUT_OF_STOCK", `${item.name} is currently unavailable`, 409);
     }
     let unitPrice = num(item.price_paise);
@@ -872,7 +899,7 @@ export async function priceCart(q, actor, input) {
       if (!variant || variant.menu_item_id !== item.id) {
         throw new ApiError("VALIDATION_ERROR", `variant ${line.variantId} does not belong to ${item.name}`);
       }
-      if (!variant.is_available) throw new ApiError("OUT_OF_STOCK", `${item.name} (${variant.name}) unavailable`, 409);
+      if (!variant.is_available && !approved) throw new ApiError("OUT_OF_STOCK", `${item.name} (${variant.name}) unavailable`, 409);
       unitPrice = num(variant.price_paise);
       variantName = variant.name;
     }
@@ -882,10 +909,11 @@ export async function priceCart(q, actor, input) {
       if (!addon || (addon.menu_item_id && addon.menu_item_id !== item.id)) {
         throw new ApiError("VALIDATION_ERROR", `addon ${addonId} does not belong to ${item.name}`);
       }
-      if (!addon.is_available) throw new ApiError("OUT_OF_STOCK", `${addon.name} unavailable`, 409);
+      if (!addon.is_available && !approved) throw new ApiError("OUT_OF_STOCK", `${addon.name} unavailable`, 409);
       unitPrice += num(addon.price_paise);
       addonSnapshots.push({ id: addon.id, name: addon.name, pricePaise: num(addon.price_paise) });
     }
+    if (asTaken) unitPrice = asTaken.unitPricesPaise[index];
     quoteLines.push({
       item_id: item.id, name: item.name, qty: line.qty,
       unit_price_paise: unitPrice, gst_rate_bp: item.gst_rate_bp, hsn_sac: item.hsn_sac,
@@ -903,7 +931,7 @@ export async function priceCart(q, actor, input) {
   // expressed to quoteCart as a single zero-distance band. Zone
   // eligibility is checked server-side from area/pincode in order_place
   // (and here when an address is supplied with the quote).
-  if (orderType === "delivery" && input.address && typeof input.address === "object") {
+  if (!approved && orderType === "delivery" && input.address && typeof input.address === "object") {
     assertDeliveryZone(pricing, input.address);
   }
   let quote;
@@ -923,7 +951,7 @@ export async function priceCart(q, actor, input) {
       gst: pricing.gst,
       // Internal override for PA check_availability (read-only quote must
       // still price a below-minimum cart and report minimum_order_met).
-      minimum_order_paise: input._minimumOrderPaiseOverride ?? pricing.minimumOrderPaise,
+      minimum_order_paise: approved ? 0 : input._minimumOrderPaiseOverride ?? pricing.minimumOrderPaise,
     });
   } catch (err) {
     throw new ApiError(err.code ?? "VALIDATION_ERROR", err.message, 400);
@@ -1006,6 +1034,7 @@ function orderSummary(row, items = undefined) {
     note: row.notes ?? null,
     stateReason: row.state_reason,
     // Null until acceptance, and always null without a branch tax profile.
+    offline: row.offline_synced_at ? { number: row.offline_number, syncedAt: iso(row.offline_synced_at) } : null,
     invoice: row.invoice_number ? {
       number: row.invoice_number, type: row.invoice_type,
       issuedAt: iso(row.invoice_issued_at), seller: row.invoice_seller,
@@ -1070,7 +1099,7 @@ export function normalizePaymentCollected(raw) {
 // restaurent_app.record_payment_amount locks the order row, validates amount <=
 // collect under the lock and applies collect/payment_state atomically;
 // the payment row + audit land in the same transaction.
-async function recordPaymentInTx(q, actor, orderId, { amount, method, reference }) {
+export async function recordPaymentInTx(q, actor, orderId, { amount, method, reference, at = null }) {
   let applied;
   try {
     const rows = await q(
@@ -1080,11 +1109,11 @@ async function recordPaymentInTx(q, actor, orderId, { amount, method, reference 
   const paymentRows = await q(
     `INSERT INTO restaurent.payment
        (tenant_id, branch_id, order_id, customer_id, assigned_actor_id,
-        method, state, amount_paise, recorded_by, reference)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+        method, state, amount_paise, recorded_by, reference, created_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,coalesce($11, now())) RETURNING *`,
     [actor.tenantId, applied.branch_id, orderId, applied.customer_id,
      applied.assigned_delivery_membership_id ?? null, method,
-     applied.payment_state, amount, actor.actorId, reference ?? null],
+     applied.payment_state, amount, actor.actorId, reference ?? null, at],
   );
   await audit(q, actor, "payment.record", "payment", paymentRows[0].id, {
     orderId, method, amountPaise: amount, paymentState: applied.payment_state,
@@ -1114,6 +1143,11 @@ export async function orderPlace(db, actor, input = {}) {
     ? input._manual : null;
   const paymentCollected = normalizePaymentCollected(
     input._paymentCollected ?? null);
+  const offline = manual && isPlainObject(input._offline) ? input._offline : null;
+  // The staff app sends every order with the key it would have on the waiting
+  // list, so an order whose answer got lost is recognised when it comes again.
+  const offlineKey = offline?.key
+    ?? (manual ? /^offline:([0-9a-f-]{36})$/.exec(idempotencyKey)?.[1] ?? null : null);
   // Validate shape BEFORE hashing / opening the transaction: malformed
   // payloads are 400s and never consume the idempotency key.
   const normalizedLines = normalizeLines(input);
@@ -1196,8 +1230,8 @@ export async function orderPlace(db, actor, input = {}) {
     if (effective.role === "customer") {
       assertModule(config.public, effective.chat ? "chat_ordering" : "web_ordering");
     }
-    if (manual) assertModule(config.public, "manual_orders");
-    if (slotIdInput) assertModule(config.public, "scheduled_orders");
+    if (manual && !offline?.approved) assertModule(config.public, "manual_orders");
+    if (slotIdInput && !offline?.approved) assertModule(config.public, "scheduled_orders");
     else if (effective.role === "customer") {
       await assertOpenNow(q, effective, config.public, snapshots);
     }
@@ -1215,11 +1249,13 @@ export async function orderPlace(db, actor, input = {}) {
       : rawMethod === "upi"
         ? (orderType === "delivery" ? "upi_on_delivery" : "pay_at_counter")
         : rawMethod;
-    const allowedMethods = Array.isArray(config.public.payment_methods)
+    const allowedMethods = [...(Array.isArray(config.public.payment_methods)
       ? config.public.payment_methods
-      : ["cash_on_delivery", "upi_on_delivery", "pay_at_counter"];
+      : ["cash_on_delivery", "upi_on_delivery", "pay_at_counter"]),
+    ...(effective.role === "customer" && moduleOn(config.public, "online_payment")
+      && hooks.onlinePayment() ? ["online_now"] : [])];
     if (typeof paymentMethod !== "string"
-        || !allowedMethods.includes(paymentMethod)) {
+        || !(allowedMethods.includes(paymentMethod) || (offline?.approved && paymentMethod !== "online_now"))) {
       throw validationError(
         `paymentMethod not enabled; allowed: ${allowedMethods.join(", ")}`);
     }
@@ -1227,8 +1263,9 @@ export async function orderPlace(db, actor, input = {}) {
     // inside this transaction, before any row is written: an over-total
     // collection rolls everything back (no order, no idempotency record),
     // so the entry can be retried with the corrected amount.
-    const collectedAmount = paymentCollected
-      ? paymentCollected.amountPaise ?? quote.grand_total_paise : null;
+    const collectedAmount = !paymentCollected ? null
+      : offline?.approved ? Math.min(paymentCollected.amountPaise ?? quote.grand_total_paise, quote.grand_total_paise)
+        : paymentCollected.amountPaise ?? quote.grand_total_paise;
     if (paymentCollected && collectedAmount > quote.grand_total_paise) {
       throw validationError(
         `paymentCollected.amountPaise ${collectedAmount} exceeds order total ${quote.grand_total_paise} paise`);
@@ -1295,7 +1332,7 @@ export async function orderPlace(db, actor, input = {}) {
       } else {
         throw validationError("delivery order needs address or addressId");
       }
-      assertDeliveryZone(pricing, addressSnapshot);
+      if (!offline?.approved) assertDeliveryZone(pricing, addressSnapshot);
       deliveryAddress = [addressSnapshot.line1, addressSnapshot.line2, addressSnapshot.area,
         addressSnapshot.city !== addressSnapshot.area ? addressSnapshot.city : null,
         addressSnapshot.pincode].filter(Boolean).join(", ");
@@ -1360,10 +1397,12 @@ export async function orderPlace(db, actor, input = {}) {
           channel, source, entry_surface, created_by, creator_role, accepted_by,
           accepted_at, delivery_address, address_snapshot, customer_name_snapshot,
           customer_phone_snapshot, collect_amount_paise, total_paise,
-          payment_method, quote_snapshot, slot_id, scheduled_for, idempotency_key, notes)
+          payment_method, quote_snapshot, slot_id, scheduled_for, idempotency_key, notes,
+          created_at, offline_key, offline_number, offline_synced_at, offline_kot_printed)
        VALUES ($1,$2,$3,$4,$5,$6,'unpaid',$7,$8,$9,$10,$11,$12,
                CASE WHEN $13 THEN now() ELSE NULL END,
-               $14,$15::jsonb,$16,$17,$18,$19,$20,$21::jsonb,$22,$23,$24,$25)
+               $14,$15::jsonb,$16,$17,$18,$19,$20,$21::jsonb,$22,$23,$24,$25,
+               coalesce($26, now()),$27,$28,CASE WHEN $27::text IS NULL THEN NULL ELSE now() END,$29)
        RETURNING *`,
       [orderId, effective.tenantId, effective.branchId, customerId, orderType, state,
        channel, channel, entrySurface,
@@ -1375,7 +1414,9 @@ export async function orderPlace(db, actor, input = {}) {
        addressSnapshot ? JSON.stringify(addressSnapshot) : null,
        customerNameSnapshot, customerPhoneSnapshot,
        quote.grand_total_paise, quote.grand_total_paise, paymentMethod,
-       JSON.stringify(quote), slotId, scheduledFor, idempotencyKey, note],
+       JSON.stringify(quote), slotId, scheduledFor, idempotencyKey, note,
+       offline?.capturedAt ?? null, offlineKey, offline?.number ?? null,
+       offline?.kotPrinted === true],
     );
     const order = rows[0];
     for (const [i, snap] of snapshots.entries()) {
@@ -1413,6 +1454,7 @@ export async function orderPlace(db, actor, input = {}) {
         amount: collectedAmount,
         method: paymentCollected.method,
         reference: paymentCollected.reference,
+        at: offline?.capturedAt ?? null,
       });
       finalOrder = {
         ...finalOrder,
@@ -1522,6 +1564,7 @@ export async function orderManualCreate(db, actor, input = {}) {
         _manualCustomer: { id: null, name: customerName, phone: null },
       }),
     _paymentCollected: paymentCollected,
+    ...(input._offline ? { _offline: input._offline, expectedTotalPaise: input.expectedTotalPaise } : {}),
   });
   return {
     ...placed,
@@ -1576,21 +1619,26 @@ export async function orderStatus(db, actor, input = {}) {
         id: p.id, method: p.method, state: p.state,
         amountPaise: num(p.amount_paise), reference: p.reference, at: iso(p.created_at),
       })),
+      refunds: await hooks.orderRefunds(q, orderId),
     };
   });
 }
 
 export async function orderQueue(db, actor, input = {}) {
   requireRole(actor, FRONT, "order_queue");
+  // One order by its number, also a finished one (for a refund).
+  const byNumber = input.orderNumber !== undefined;
+  if (byNumber && !Number.isSafeInteger(input.orderNumber)) throw validationError("orderNumber must be a whole number");
+  await hooks.beforeQueue(db, actor);
   return withActor(db, actor, async (q) => {
     await releaseDueScheduled(q, actor);
     const states = input.states ?? ["placed", "scheduled_pending_acceptance", "scheduled",
       "accepted", "preparing", "ready", "out_for_delivery", "delivery_failed"];
     const rows = await q(
       `SELECT * FROM restaurent.orders
-        WHERE tenant_id = $1 AND state = ANY($2::text[])
+        WHERE tenant_id = $1 AND ${byNumber ? "order_number = $2" : "state = ANY($2::text[])"}
         ORDER BY created_at LIMIT 100`,
-      [actor.tenantId, states],
+      [actor.tenantId, byNumber ? input.orderNumber : states],
     );
     const orders = [];
     for (const row of rows) orders.push(orderSummary(row, await fetchItems(q, row.id)));
@@ -1598,8 +1646,10 @@ export async function orderQueue(db, actor, input = {}) {
   });
 }
 
-export async function transitionOrder(db, actor, orderId, to, { reason = null, cancelWindowMinutes = 10, stateMachineActor = null } = {}) {
-  return withActor(db, actor, async (q) => {
+export async function transitionOrder(db, actor, orderId, to, { reason = null, cancelWindowMinutes = 10,
+  stateMachineActor = null, collectLater = false } = {}) {
+  let refundId = null;
+  const result = await withActor(db, actor, async (q) => {
     // Finding 6: lock the row, then conditional-update on the state we
     // validated — concurrent transitions serialise, loser re-reads the
     // new state and fails the state-machine check instead of overwriting.
@@ -1620,6 +1670,17 @@ export async function transitionOrder(db, actor, orderId, to, { reason = null, c
         check.code === "FORBIDDEN_SCOPE" ? 403 : 409, { current_state: order.state });
     }
     if (check.idempotent_repeat) return orderSummary(order, await fetchItems(q, orderId));
+    // The kitchen does not start on an order that was to be paid online and
+    // is not, unless staff agree to take the money later.
+    if (["accepted", "scheduled"].includes(to) && order.payment_method === "online_now"
+        && order.state !== "scheduled" && num(order.collect_amount_paise) > 0) {
+      if (!collectLater) {
+        throw new ApiError("PAYMENT_PENDING", "the online payment has not arrived yet", 409,
+          { collectAmountPaise: num(order.collect_amount_paise) });
+      }
+      await q("UPDATE restaurent.orders SET payment_method = $2 WHERE id = $1",
+        [orderId, order.order_type === "delivery" ? "cash_on_delivery" : "pay_at_counter"]);
+    }
     const rows = await q(
       `UPDATE restaurent.orders SET
          state = $2,
@@ -1630,7 +1691,8 @@ export async function transitionOrder(db, actor, orderId, to, { reason = null, c
          accepted_by = CASE WHEN $2 IN ('accepted','scheduled')
                             THEN coalesce(accepted_by, $5) ELSE accepted_by END,
          delivered_at = CASE WHEN $2 IN ('delivered','picked_up') THEN now() ELSE delivered_at END,
-         payment_state = CASE WHEN $2 IN ('cancelled','rejected') AND payment_state = 'unpaid'
+         payment_state = CASE WHEN $2 IN ('cancelled','rejected')
+                                   AND payment_state IN ('unpaid','payment_pending')
                               THEN 'void' ELSE payment_state END,
          collect_amount_paise = CASE WHEN $2 IN ('cancelled','rejected') THEN 0
                                      ELSE collect_amount_paise END,
@@ -1652,8 +1714,14 @@ export async function transitionOrder(db, actor, orderId, to, { reason = null, c
       from: order.state, reason, ...provenanceDetail(updated),
     });
     if (["accepted", "scheduled"].includes(to)) updated = await issueInvoice(q, actor, updated);
+    if (["cancelled", "rejected"].includes(to)) {
+      refundId = await hooks.orderClosed(q, actor, updated, order.state);
+      if (refundId) updated = await fetchOrder(q, orderId);
+    }
     return orderSummary(updated, await fetchItems(q, orderId));
   });
+  if (refundId) await hooks.sendRefund(db, actor, refundId);
+  return result;
 }
 
 // Issue the GST invoice in the acceptance transaction. Returns the order
@@ -1666,7 +1734,7 @@ async function issueInvoice(q, actor, order) {
 }
 
 // Accepted-in-advance orders whose slot is near enter the kitchen queue.
-async function releaseDueScheduled(q, actor) {
+export async function releaseDueScheduled(q, actor) {
   const config = await loadConfig(q, actor);
   const lead = config.public.scheduled_release_lead_minutes;
   const rows = await q("SELECT * FROM restaurent_app.release_due_scheduled($1)",
@@ -1684,7 +1752,7 @@ export async function orderAccept(db, actor, input = {}) {
   // placed -> accepted; scheduled_pending_acceptance -> scheduled.
   const current = await withActor(db, actor, (q) => fetchOrder(q, orderId));
   const to = current.state === "scheduled_pending_acceptance" ? "scheduled" : "accepted";
-  return transitionOrder(db, actor, orderId, to);
+  return transitionOrder(db, actor, orderId, to, { collectLater: input.collectLater === true });
 }
 
 export async function orderReject(db, actor, input = {}) {
@@ -1727,7 +1795,8 @@ export async function kotList(db, actor) {
           orderId: r.order_id, orderNumber: num(r.order_number),
           orderType: r.order_type, state: r.state,
           scheduledFor: iso(r.scheduled_for), createdAt: iso(r.created_at),
-          note: r.order_notes ?? null, items: [],
+          note: r.order_notes ?? null,
+          offlineNumber: r.offline_number ?? null, alreadyPrinted: r.offline_kot_printed === true, items: [],
         });
       }
       byOrder.get(r.order_id).items.push({
@@ -2023,6 +2092,13 @@ export async function dailySales(db, actor, input = {}) {
           AND o.state NOT IN ('cancelled','rejected','void')
         GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 5`,
       [actor.tenantId, day, tz]);
+    // Refunds count on the day the money went back.
+    const [{ refunded }] = await q(
+      `SELECT coalesce(sum(p.amount_paise),0) AS refunded FROM restaurent.refund_part p
+         JOIN restaurent.refund r ON r.id = p.refund_id
+        WHERE r.tenant_id = $1 AND p.state = 'done'
+          AND p.settled_at >= ($2::date::timestamp AT TIME ZONE $3)
+          AND p.settled_at < (($2::date + 1)::timestamp AT TIME ZONE $3)`, [actor.tenantId, day, tz]);
     const live = orders.filter((o) => !["cancelled", "rejected", "void"].includes(o.state));
     return {
       date: day,
@@ -2030,6 +2106,7 @@ export async function dailySales(db, actor, input = {}) {
       grossPaise: live.reduce((a, o) => a + num(o.gross_paise), 0),
       byState: orders.map((o) => ({ state: o.state, orders: o.orders, grossPaise: num(o.gross_paise) })),
       collectedPaise: payments.reduce((a, p) => a + num(p.collected_paise), 0),
+      refundedPaise: num(refunded),
       byMethod: payments.map((p) => ({
         method: p.method, payments: p.payments, collectedPaise: num(p.collected_paise),
       })),
@@ -2136,7 +2213,17 @@ const DELIVERY_FIELDS = {
 const GST_FIELDS = { enabled: boolField("enabled") };
 // Modules that exist today. PA Connector is plan-gated and set up by us.
 const MODULE_FIELDS = Object.fromEntries(
-  ["web_ordering", "manual_orders", "scheduled_orders", "chat_ordering", "voice_ordering", "website"].map((m) => [m, boolField(m)]));
+  ["web_ordering", "manual_orders", "scheduled_orders", "chat_ordering", "voice_ordering", "website",
+    // Phase 3, off until switched on.
+    "inventory", "employee", "table_reservations", "online_payment", "offline_orders",
+  ].map((m) => [m, boolField(m)]));
+const wholeField = (key, min, max) => ({ key, ok: (v) => Number.isInteger(v) && v >= min && v <= max });
+// Read by bookingRules() in reservations.mjs.
+const RESERVATION_FIELDS = {
+  durationMinutes: wholeField("duration_minutes", 15, 600), maxParty: wholeField("max_party", 1, 100),
+  daysAhead: wholeField("days_ahead", 1, 90), leadMinutes: wholeField("lead_minutes", 0, 2880),
+  graceMinutes: wholeField("grace_minutes", 0, 240), autoConfirm: boolField("auto_confirm"),
+};
 
 // The 9 chat agents. The orchestrator is the router and has no switch.
 const AGENT_FIELDS = Object.fromEntries(
@@ -2163,13 +2250,15 @@ async function compositionBranch(q, actor) {
 
 export async function configUpdate(db, actor, input = {}) {
   requireRole(actor, ["owner"], "config_update");
-  const { modules, agents, delivery, gst, website, ...rest } = assertPlainObject(input.changes, "changes");
+  const { modules, agents, delivery, gst, website, reservations, ...rest } = assertPlainObject(input.changes, "changes");
   const patch = pickConfig(CONFIG_FIELDS, rest, "changes");
   const nested = {
     ...(modules === undefined ? {} : { modules: pickConfig(MODULE_FIELDS, modules, "modules") }),
     ...(agents === undefined ? {} : { agents: pickConfig(AGENT_FIELDS, agents, "agents") }),
     ...(delivery === undefined ? {} : { delivery: pickConfig(DELIVERY_FIELDS, delivery, "delivery") }),
     ...(gst === undefined ? {} : { gst: pickConfig(GST_FIELDS, gst, "gst") }),
+    ...(reservations === undefined ? {}
+      : { reservations: pickConfig(RESERVATION_FIELDS, reservations, "reservations") }),
     ...(website === undefined ? {} : { website: pickConfig(WEBSITE_FIELDS, website, "website") }),
   };
   if (!Object.keys(patch).length && !Object.values(nested).some((v) => Object.keys(v).length)) {
@@ -2423,6 +2512,11 @@ let chatGate = null;
 export function registerChat(tools, gate) {
   Object.assign(TOOLS, tools);
   chatGate = gate;
+}
+// The Phase 3 modules (inventory.mjs and the others) do the same.
+export function registerTools(tools, { guest = [] } = {}) {
+  Object.assign(TOOLS, tools);
+  for (const name of guest) GUEST_TOOLS.add(name);
 }
 
 export async function dispatchTool(db, actor, toolName, input = {}) {

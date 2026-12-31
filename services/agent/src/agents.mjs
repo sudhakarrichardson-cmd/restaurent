@@ -9,20 +9,23 @@ import {
 import { STATES, clock, dishes, doneText, problem, question, rupees, yesNo } from "./say.mjs";
 import { onlyTools } from "./skills.mjs";
 import { ToolError } from "./core-client.mjs";
+import { bookTable, employeeAgent, inventoryAgent, prepPlan, tableBookings } from "./operations.mjs";
 
 const OPEN = ["placed", "scheduled_pending_acceptance", "scheduled", "accepted", "preparing", "ready",
   "out_for_delivery", "delivery_failed"];
 
 /** Orchestrator: which agent answers this. It never answers itself. */
-export function route(role, m, text, awaiting) {
+export function route(role, m, text, awaiting, button = "") {
+  const owner = { clock: "employee", task: "employee", stock: "inventory", po: "inventory" }[button.split(":")[0]];
+  if (owner && role !== "guest" && role !== "customer") return owner;
   if (role === "guest" || role === "customer") {
-    return !awaiting && !m.cancel && (m.human || m.complaint) && !m.margin ? "support" : "order";
+    return !awaiting && !m.cancel && (m.human || m.complaint) && !m.margin && !m.table ? "support" : "order";
   }
   const has = (...keys) => keys.some((k) => m[k]);
-  if (has("inventory") && !m.soldOut) return "inventory";
+  if ((has("inventory") && !m.soldOut) || has("stockChange")) return "inventory";
   if (has("employee")) return "employee";
   if (role === "delivery") return "delivery";
-  if (role === "chef") return "kitchen";
+  if (role === "chef" || has("table", "prep")) return "kitchen";
   const order = numbers(text).length > 0;
   if (role === "owner") {
     if (has("price", "change") && order) return "owner";
@@ -53,7 +56,8 @@ export async function handleTurn({ session, message, core, llm = null, now = Dat
     if (message.shared) { // their phone number, just now: go on with the order
       ctx.agent = "order";
       ctx.tools = onlyTools(core, "order");
-      if (state.cart?.length && session.role === "customer") await nextStep(ctx);
+      if (state.booking && session.role === "customer") await bookTable(ctx);
+      else if (state.cart?.length && session.role === "customer") await nextStep(ctx);
       else ctx.say(t("ధన్యవాదాలు, మీ నంబర్ అందింది. ఏం కావాలో చెప్పండి.", "Thank you, I have your number. What would you like?"));
       return done();
     }
@@ -61,7 +65,7 @@ export async function handleTurn({ session, message, core, llm = null, now = Dat
       ctx.say(t("నేను వాయిస్ మెసేజ్‌లు, టెక్స్ట్ మాత్రమే అర్థం చేసుకోగలను.", "I can read text and listen to voice messages only."));
       return done();
     }
-    const name = route(session.role, m, text, state.awaiting);
+    const name = route(session.role, m, text, state.awaiting, ctx.button ?? "");
     if (session.agents?.[name] === false) {
       if (session.role === "customer" || session.role === "guest") await callHuman(ctx, text || "-");
       else ctx.say(t("ఈ సహాయకుడిని యజమాని ఆఫ్ చేశారు.", "The owner has switched this assistant off."));
@@ -74,7 +78,7 @@ export async function handleTurn({ session, message, core, llm = null, now = Dat
         "Bought prices and margins are never given in a chat. I can only tell selling prices."));
       return done();
     }
-    if (llm && text && !ctx.button && !state.awaiting && !["inventory", "employee"].includes(name)) {
+    if (llm && text && !ctx.button && !state.awaiting) {
       const answer = await llm(ctx);
       if (answer) {
         if (answer.proposal) ask(ctx, answer.proposal);
@@ -91,7 +95,7 @@ export async function handleTurn({ session, message, core, llm = null, now = Dat
 }
 
 /** Show a proposal and remember that a yes or no is expected. */
-function ask(ctx, proposal, options) {
+export function ask(ctx, proposal, options) {
   ctx.state.confirmationId = proposal.confirmationId;
   ctx.state.confirming = proposal.tool;
   ctx.say(question(proposal, ctx.language, options), yesNo(proposal.confirmationId, ctx.language));
@@ -139,7 +143,7 @@ async function callHuman(ctx, reason) {
 }
 
 // ------------------------------------------------------------------ 1 order --
-const fits = (title, max = 20) => ([...title].length > max ? `${[...title].slice(0, max - 1).join("")}…` : title);
+export const fits = (title, max = 20) => ([...title].length > max ? `${[...title].slice(0, max - 1).join("")}…` : title);
 const shape = (line) => ({ itemId: line.itemId, qty: line.qty,
   ...(line.variantId ? { variantId: line.variantId } : {}),
   ...(line.addonIds?.length ? { addonIds: line.addonIds } : {}), ...(line.note ? { note: line.note } : {}) });
@@ -176,7 +180,8 @@ async function orderAgent(ctx) {
   if (m.human && !button) return callHuman(ctx, text);
   if (button) return orderButton(ctx);
   if (state.awaiting === "address" && !m.cancel && !m.pickup && !m.menu) return takeAddress(ctx);
-  delete state.awaiting;
+  if (m.table || (state.awaiting === "booking" && (numbers(text).length || timeIn(text) || m.cancel || m.clear))) return bookTable(ctx);
+  delete state.awaiting; delete state.booking;
 
   if (m.cancel || m.clear) {
     if (state.cart?.length) {
@@ -293,6 +298,7 @@ async function orderButton(ctx) {
   delete state.awaiting;
   switch (kind) {
     case "menu": return ctx.say(`${menuText(ctx, await items())}\n\n${t("ఏం కావాలో చెప్పండి.", "Tell me what you would like.")}`);
+    case "table": return bookTable(ctx);
     case "human": return callHuman(ctx, t("మనిషితో మాట్లాడాలి", "Wants to talk to a person"));
     case "repeat": return repeatOrder(ctx, await items());
     case "clear": ctx.state = {}; return welcome(ctx, await items());
@@ -412,7 +418,7 @@ async function takeAddress(ctx) {
   return nextStep(ctx);
 }
 
-const zoned = (ms, timeZone) => {
+export const zoned = (ms, timeZone) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone, hourCycle: "h23", year: "numeric",
     month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(ms).map((x) => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, minutes: Number(p.hour) * 60 + Number(p.minute) };
@@ -565,8 +571,6 @@ async function reportsAgent(ctx) {
     s.topItems.length ? `${t("ఎక్కువగా అమ్మినవి", "Top dishes")}: ${s.topItems.map((i) => `${i.name} (${i.qty})`).join(", ")}` : "",
   ].filter(Boolean).join("\n"));
 }
-const notYet = (te, en) => (ctx) => ctx.say(ctx.t(
-  `${te} ఇంకా మొదలుకాలేదు. తర్వాతి దశలో వస్తుంది.`, `${en} is not switched on yet. It comes in a later phase.`));
 
 // ------------------------------------------------------------------ 2 owner --
 async function pickItem(ctx, items) {
@@ -624,8 +628,8 @@ async function ownerAgent(ctx) {
     const about = findDishes(text, items).lines.map((l) => l.item);
     return ctx.say(about.length ? about.map((i) => `${i.name}: ${priceOf(i)}`).join("\n") : menuText(ctx, items));
   }
-  return ctx.say(t(`నమస్కారం! ఇలా అడగండి:\n• ఈరోజు అమ్మకాలు ఎంత?\n• చికెన్ బిర్యానీ ధర 230 చేయండి\n• స్వీట్ లస్సీ అయిపోయింది\n• పెండింగ్ ఆర్డర్లు\n• ఫిర్యాదులు (complaints)\n• web orders ఆపండి`,
-    "Hello! You can say:\n• today's sales\n• change chicken biryani price to 230\n• sweet lassi sold out\n• pending orders\n• complaints\n• stop web orders"));
+  return ctx.say(t(`నమస్కారం! ఇలా అడగండి:\n• ఈరోజు అమ్మకాలు ఎంత?\n• చికెన్ బిర్యానీ ధర 230 చేయండి\n• స్వీట్ లస్సీ అయిపోయింది\n• పెండింగ్ ఆర్డర్లు\n• స్టాక్\n• attendance\n• table bookings\n• ఫిర్యాదులు (complaints)\n• web orders ఆపండి`,
+    "Hello! You can say:\n• today's sales\n• change chicken biryani price to 230\n• sweet lassi sold out\n• pending orders\n• stock\n• attendance\n• table bookings\n• complaints\n• stop web orders"));
 }
 
 // ---------------------------------------------------------------- 3 kitchen --
@@ -642,12 +646,14 @@ function whichOrder(ctx, orders) {
     : ctx.t("అలాంటి ఆర్డర్ ఇప్పుడు లేదు.", "There is no such order right now."));
   return null;
 }
-const reasonIn = (text) => (/(?:because|reason|కారణం|ఎందుకంటే|[:-])\s*(.{3,300})$/i.exec(text)?.[1]
+export const reasonIn = (text) => (/(?:because|reason|కారణం|ఎందుకంటే|[:-])\s*(.{3,300})$/i.exec(text)?.[1]
   ?? text.replace(/reject|refuse|cancel|order|ఆర్డర్|#?\d+/gi, "").trim()) || null;
 
 async function kitchenAgent(ctx) {
   const { t, m, text, state, tools, session } = ctx;
   const chef = session.role === "chef";
+  if (m.table && !chef) return tableBookings(ctx);
+  if (m.prep) return prepPlan(ctx);
   const say = (o) => ask(ctx, o);
   if (state.awaiting === "reason") {
     const orderId = state.rejecting;
@@ -711,6 +717,5 @@ async function deliveryAgent(ctx) {
 const AGENTS = {
   order: orderAgent, support: supportAgent, owner: ownerAgent, kitchen: kitchenAgent,
   delivery: deliveryAgent, reports: reportsAgent,
-  inventory: notYet("స్టాక్, కొనుగోళ్ల సహాయకుడు", "The stock and purchase assistant"),
-  employee: notYet("హాజరు, జీతాల సహాయకుడు", "The attendance and salary assistant"),
+  inventory: inventoryAgent, employee: employeeAgent,
 };

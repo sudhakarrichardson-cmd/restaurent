@@ -98,7 +98,10 @@ Open <http://localhost:8080/r/demo-dosa-house>. Log in as the customer
 area `Kavali`, pincode `524201`. The restaurant's public website is at
 <http://localhost:8080/site/demo-dosa-house>. (If you set up before the website
 existed, run `npm run local:setup -- --reset` once to get its demo text. That
-replaces the demo restaurant and its test orders.) Stop each with Ctrl+C.
+replaces the demo restaurant and its test orders.)
+
+After a `git pull`, run `npm ci` and `npm run local:setup` again before starting. It
+adds what is new and keeps your orders. Stop each with Ctrl+C.
 
 Chat ordering: open <http://localhost:8788>, choose who you are, and type or speak.
 No account is needed. Sentences to try, and how to connect Telegram:
@@ -187,6 +190,31 @@ Go to the Dev server only when each line works, or you have decided it can wait.
       the cashier). You answer, and the assistant stays quiet until you hand back.
 - [ ] Ten sentences your real customers would say. Note each one it gets wrong.
 
+**Stock, staff and tables** (what each part does: [guide](restaurant-operations.md))
+- [ ] Order one Paneer Butter Masala and accept it. Paneer now shows as low under
+      Manage > Stock.
+- [ ] The manager taps "Order everything that is low". Only the owner can confirm
+      that order. After "Goods came in" the stock is right.
+- [ ] Only the owner sees bought prices. Look as manager, cashier and chef too.
+- [ ] The chef clocks in and out under More > My work, and finishes a task.
+- [ ] A customer books a table in the web shop, the cashier confirms it, and the
+      customer sees that.
+
+**Payment and refunds** (test payment, no real money)
+- [ ] A web order with "Pay online now" can be accepted only after it is paid.
+- [ ] Refusing a paid order sends the money back by itself.
+- [ ] The owner refunds one dish of a delivered order; the credit note is right.
+
+**Orders without internet**
+- [ ] Log in as cashier, open "Take order" once, then switch off the phone's Wi-Fi and
+      mobile data. Take an order and print it. Switch Wi-Fi on: the order appears
+      once in the list, and its kitchen ticket is not printed again.
+- [ ] Do the same, but change the dish's price on another phone before switching
+      Wi-Fi on. The owner finds the order under Offline orders and decides.
+
+**Reports**
+- [ ] Sales for today add up with the orders you made. A saved file opens in Excel.
+
 **Printing**
 - [ ] A kitchen ticket prints once, without prices, with the order note.
 - [ ] A bill prints with the right totals, GST and invoice number.
@@ -201,7 +229,7 @@ Go to the Dev server only when each line works, or you have decided it can wait.
 - [ ] After restarting the PC, orders are still there.
 - [ ] Your accountant has checked a printed GST bill.
 
-Not possible yet, and not needed for this test: online payment, real WhatsApp,
+Not possible yet, and not needed for this test: real online payment, real WhatsApp,
 WhatsApp and SMS codes, saving an email for a customer who first ordered by phone, and
 creating a real restaurant.
 

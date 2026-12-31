@@ -180,7 +180,7 @@ test("config_update refuses staff, unknown keys, bad values and stale versions",
   await refused("config_update", ...send({ prepMinutes: 5 }, tokens.manager), "FORBIDDEN_SCOPE");
   await refused("config_update", ...send({ name: "x" }), "VALIDATION_ERROR");
   await refused("config_update", ...send({ constructor: "x" }), "VALIDATION_ERROR");
-  await refused("config_update", ...send({ modules: { inventory: true } }), "VALIDATION_ERROR");
+  await refused("config_update", ...send({ modules: { teleport: true } }), "VALIDATION_ERROR");
   await refused("config_update", ...send({ modules: { pa_connector: true } }), "VALIDATION_ERROR");
   await refused("config_update", ...send({ minimumOrderPaise: -1 }), "VALIDATION_ERROR");
   await refused("config_update", ...send({}), "VALIDATION_ERROR");

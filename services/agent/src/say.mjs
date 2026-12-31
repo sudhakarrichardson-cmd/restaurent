@@ -45,9 +45,70 @@ const STEP = {
   delivery_failed: ["అందించలేకపోయినట్టు గుర్తించాలా", "Mark as not delivered"], picked_up: ["తీసుకెళ్లినట్టు గుర్తించాలా", "Mark as collected"],
 };
 
+const goods = (lines) => lines.map((l) => `• ${l.name}: ${l.qty} ${l.unit}`).join("\n");
+const KIND = { in: ["వచ్చింది", "arrived"], use: ["వాడారు", "used"], waste: ["పారేశారు", "thrown away"], count: ["లెక్క", "counted"] };
+const booking = (b, te, tz) => (te ? `🪑 ${b.name}, ${b.partySize} మంది, ${clock(b.startsAt, "te", tz)}` : `🪑 ${b.name}, ${b.partySize} people, ${clock(b.startsAt, "en", tz)}`);
+
+// Stock, purchases, attendance, tasks and tables. Null: not one of these.
+function operationsQuestion(tool, s, te, tz) {
+  if (tool === "stock_move") {
+    return `${s.stock}: ${s.qty} ${s.unit} ${KIND[s.kind][te ? 0 : 1]}${s.reason ? ` (${s.reason})` : ""}\n${s.before} → *${s.after} ${s.unit}*\n`
+      + (te ? "ఇలా నమోదు చేయాలా?" : "Record this?");
+  }
+  if (tool === "purchase_order_draft_low_stock") {
+    return `${te ? "తక్కువగా ఉన్నవి:" : "Running low:"}\n${goods(s.lines)}\n${te ? "కొనుగోలు ఆర్డర్ తయారు చేయాలా?" : "Draft a purchase order for these?"}`;
+  }
+  if (tool.startsWith("purchase_order_")) {
+    const got = tool === "purchase_order_receive";
+    const lines = got ? s.lines.map((l) => ({ ...l, qty: Math.round((l.qty - l.receivedQty) * 1000) / 1000 })) : s.lines;
+    return `PO ${s.poNumber}${s.supplier ? `, ${s.supplier}` : ""}\n${goods(lines)}\n${got ? (te ? "ఇవన్నీ వచ్చాయని నమోదు చేయాలా?" : "Has all of this arrived?")
+      : te ? "ఈ కొనుగోలు ఖాయం చేయాలా?" : "Confirm this purchase?"}`;
+  }
+  if (tool === "attendance_clock") {
+    return s.clock === "in" ? (te ? "పని ఇప్పుడు మొదలుపెట్టినట్టు నమోదు చేయాలా?" : "Clock you in now?")
+      : te ? "పని ఇప్పుడు ముగించినట్టు నమోదు చేయాలా?" : "Clock you out now?";
+  }
+  if (tool === "task_update") return te ? `"${s.task}" అయిపోయిందా?` : `Mark "${s.task}" as done?`;
+  if (tool === "reservation_create") {
+    return `${booking(s.booking, te, tz)}\n${te ? "ఈ టేబుల్ బుకింగ్ అడగాలా?" : "Shall I ask for this table?"}`;
+  }
+  if (tool === "reservation_update") {
+    const step = { confirmed: ["ఖాయం చేయాలా?", "Confirm it?"], rejected: ["తిరస్కరించాలా?", "Refuse it?"], cancelled: ["రద్దు చేయాలా?", "Cancel it?"] }[s.to];
+    return `#${s.booking.number} ${booking(s.booking, te, tz)}${s.reason ? `\n${te ? "కారణం" : "Reason"}: ${s.reason}` : ""}\n${step[te ? 0 : 1]}`;
+  }
+  return null;
+}
+function operationsDone(tool, s, result, te) {
+  switch (tool) {
+    case "stock_move": return te ? `✅ ${s.stock}: ఇప్పుడు ${s.after} ${s.unit}.` : `✅ ${s.stock}: ${s.after} ${s.unit} now.`;
+    case "purchase_order_draft_low_stock": {
+      const list = result.drafts.map((d) => `PO ${d.poNumber}${d.supplier ? ` (${d.supplier})` : ""}`).join(", ");
+      const n = result.drafts[0]?.poNumber;
+      return te ? `✅ తయారు చేశాను: ${list}. యజమాని ఖాయం చేయాలి: "confirm po ${n}".` : `✅ Drafted: ${list}. The owner confirms it with "confirm po ${n}".`;
+    }
+    case "purchase_order_confirm": return te ? `✅ PO ${s.poNumber} ఖాయం చేశాను. సరుకు వచ్చాక "po ${s.poNumber} received" అనండి.`
+      : `✅ PO ${s.poNumber} is confirmed. When the goods come, say "po ${s.poNumber} received".`;
+    case "purchase_order_receive": return te ? `✅ PO ${s.poNumber} సరుకు స్టాక్‌లో చేర్చాను.` : `✅ The goods of PO ${s.poNumber} are in stock.`;
+    case "attendance_clock": return s.clock === "in" ? (te ? "✅ పని మొదలైనట్టు నమోదు చేశాను." : "✅ You are clocked in.")
+      : te ? "✅ పని ముగిసినట్టు నమోదు చేశాను." : "✅ You are clocked out.";
+    case "task_update": return te ? `✅ ${s.task}: అయింది.` : `✅ ${s.task}: done.`;
+    case "reservation_create": return result.state === "confirmed"
+      ? (te ? `✅ టేబుల్ బుకింగ్ #${result.number} ఖాయం.` : `✅ Table booking #${result.number} is confirmed.`)
+      : te ? `✅ టేబుల్ బుకింగ్ #${result.number} అడిగాను. రెస్టారెంట్ సమాధానం ఇక్కడే వస్తుంది.`
+        : `✅ I have asked for table booking #${result.number}. The restaurant's answer will come here.`;
+    case "reservation_update": {
+      const word = { confirmed: ["ఖాయం", "confirmed"], rejected: ["తిరస్కరించాం", "refused"], cancelled: ["రద్దు అయింది", "cancelled"] }[s.to];
+      return te ? `✅ బుకింగ్ #${s.booking.number}: ${word[0]}.` : `✅ Booking #${s.booking.number}: ${word[1]}.`;
+    }
+    default: return null;
+  }
+}
+
 /** The question before a change, built from what Core stored. */
 export function question({ tool, summary: s }, language, { payNote = "", timeZone } = {}) {
   const te = language === "te";
+  const operations = operationsQuestion(tool, s, te, timeZone);
+  if (operations) return operations;
   if (tool === "order_place") {
     return [
       te ? "🧾 మీ ఆర్డర్:" : "🧾 Your order:", dishes(s.lines),
@@ -83,6 +144,8 @@ export const yesNo = (confirmationId, language) => [
 /** What to say once Core has done it. */
 export function doneText({ tool, summary: s, result }, language) {
   const te = language === "te";
+  const operations = operationsDone(tool, s, result, te);
+  if (operations) return operations;
   if (tool === "order_place") {
     return te ? `✅ ఆర్డర్ #${result.orderNumber} పంపాను. రెస్టారెంట్ అంగీకరించగానే ఇక్కడే చెప్తాను.`
       : `✅ Order #${result.orderNumber} is sent. I will tell you here as soon as the restaurant accepts it.`;

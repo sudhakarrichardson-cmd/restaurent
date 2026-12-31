@@ -65,6 +65,7 @@ class _ChefScreenState extends State<ChefScreen> {
                 ]),
                 Text(
                     '${prettyState(order.orderType)}'
+                    '${order.offlineNumber != null ? ' • Ticket ${order.offlineNumber}' : ''}'
                     '${order.scheduledFor != null ? ' • For ${formatWhen(order.scheduledFor)}' : ''}',
                     style: const TextStyle(
                         color: RuchiTokens.kitchenMuted, fontSize: 16)),

@@ -41,6 +41,8 @@ class SyncPill extends StatelessWidget {
 String errorText(Object error) => switch (error) {
       ApiException(:final message, :final code) =>
         message.isEmpty ? code : message[0].toUpperCase() + message.substring(1),
+      String() when error.isNotEmpty =>
+        error[0].toUpperCase() + error.substring(1),
       _ => error.toString(),
     };
 
@@ -148,12 +150,17 @@ class LiveViewState<T> extends State<LiveView<T>> {
 }
 
 class ProblemBar extends StatelessWidget {
-  const ProblemBar(this.text, {super.key, required this.onRetry});
-  final String text;
+  const ProblemBar(this.text,
+      {super.key,
+      required this.onRetry,
+      this.action = 'Retry',
+      this.color = RuchiTokens.danger});
+  final String text, action;
+  final Color color;
   final VoidCallback onRetry;
   @override
   Widget build(BuildContext context) => Material(
-        color: RuchiTokens.danger,
+        color: color,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: Row(children: [
@@ -161,8 +168,8 @@ class ProblemBar extends StatelessWidget {
                 child: Text(text, style: const TextStyle(color: Colors.white))),
             TextButton(
                 onPressed: onRetry,
-                child: const Text('Retry',
-                    style: TextStyle(
+                child: Text(action,
+                    style: const TextStyle(
                         color: Colors.white, fontWeight: FontWeight.w700))),
           ]),
         ),
