@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, normalize, extname, sep } from "node:path";
+import { loadSite, renderError, renderSite } from "./site.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const MIME = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -27,6 +28,28 @@ function sendJson(res, status, obj) {
   res.end(JSON.stringify(obj));
 }
 
+// Core rate-limits per address, so tell it who is calling. Our entry goes
+// last; run Core with CORE_TRUSTED_PROXIES=1 (plus one per load balancer).
+const forwardedFor = (req) =>
+  [req.headers["x-forwarded-for"], req.socket.remoteAddress].filter(Boolean).join(", ");
+
+// The restaurant's public website: a finished page, so that search engines
+// and WhatsApp link previews can read it too.
+async function site(req, res, coreUrl, slug, lang) {
+  let status = 200, html;
+  try {
+    html = renderSite(await loadSite({ coreUrl, slug, forwardedFor: forwardedFor(req) }), { lang });
+  } catch (e) {
+    status = e.status === 404 ? 404 : 503;
+    if (status === 503)
+      console.error(JSON.stringify({ level: "error", service: "web", msg: "website not available",
+        coreUrl, cause: e.cause?.code || e.message }));
+    html = renderError(status, lang);
+  }
+  res.writeHead(status, { "content-type": MIME[".html"], "cache-control": "no-cache", ...SECURITY });
+  res.end(req.method === "HEAD" ? undefined : html);
+}
+
 async function proxy(req, res, coreUrl) {
   const target = new URL(req.url, coreUrl);
   const chunks = [];
@@ -39,11 +62,8 @@ async function proxy(req, res, coreUrl) {
     chunks.push(c);
   }
   const body = Buffer.concat(chunks);
-  // Core rate-limits per address, so tell it who is calling. Our entry goes
-  // last; run Core with CORE_TRUSTED_PROXIES=1 (plus one per load balancer).
-  const forwarded = [req.headers["x-forwarded-for"], req.socket.remoteAddress];
   const headers = { "content-type": req.headers["content-type"] || "application/json",
-    "x-forwarded-for": forwarded.filter(Boolean).join(", ") };
+    "x-forwarded-for": forwardedFor(req) };
   if (req.headers.authorization) headers.authorization = req.headers.authorization;
   let upstream;
   try {
@@ -75,10 +95,14 @@ export function createWebServer({ coreUrl = process.env.CORE_URL || "http://loca
       if (path.startsWith("/api/")) return await proxy(req, res, coreUrl);
       if (req.method !== "GET" && req.method !== "HEAD")
         return sendJson(res, 405, { ok: false, error: { code: "METHOD_NOT_ALLOWED", message: req.method } });
+      const sitePath = path.match(/^\/site\/([^/]+)\/?$/);
+      if (sitePath)
+        return await site(req, res, coreUrl, sitePath[1],
+          url.searchParams.get("lang") === "te" ? "te" : "en");
       // SPA routes: / and /r/<tenantSlug> serve the shell.
       const rel = (path === "/" || path.startsWith("/r/")) ? "index.html" : path.slice(1);
       const file = normalize(join(root, rel));
-      const denied = /(^|\/)(server\.mjs|package\.json|.*\.test\.mjs|.*\.md)$/.test(rel);
+      const denied = /(^|\/)(.*\.mjs|package\.json|.*\.md)$/.test(rel);
       if (denied || (!file.startsWith(root + sep) && file !== join(root, "index.html")))
         return sendJson(res, 404, { ok: false, error: { code: "NOT_FOUND", message: path } });
       let data;

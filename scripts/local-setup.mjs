@@ -74,6 +74,7 @@ try {
   console.log("\nNext: npm run dev:core, and in a second window npm run dev:web.");
   console.log("Chat assistant: npm run dev:chat in a third window, then http://localhost:8788");
   console.log("Web shop: http://localhost:8080/r/demo-dosa-house");
+  console.log("Website:  http://localhost:8080/site/demo-dosa-house");
 } catch (err) {
   const offline = err.code === "ECONNREFUSED" || err.errors?.some((e) => e.code === "ECONNREFUSED");
   console.error(`\nSetup stopped: ${offline

@@ -396,10 +396,10 @@ class RestaurantApi {
         if (note != null && note.isNotEmpty) 'note': note,
       }));
 
-  /// Today's sales. Core picks the day in the restaurant's timezone; the
-  /// phone's own clock may be on another date.
+  /// Today's sales. The server picks the day in the restaurant's time zone;
+  /// the phone's own date can be another one.
   Future<DailySales> dailySales() async =>
-      DailySales.fromJson(await tool('daily_sales'));
+      DailySales.fromJson(await tool('daily_sales', {}));
 
   List<Json> _orders(Json data) {
     final list = data['orders'];

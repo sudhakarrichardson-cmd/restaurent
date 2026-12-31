@@ -4,6 +4,7 @@
 // services/core-mcp/src/tools.mjs (orderType, OTP `code`, paymentMethod
 // enabled values, nested quote.*_paise, public.* config, slot isBookable).
 import { sampleTool, sampleAuth } from "./sample-data.js";
+import { brandColors } from "./brand.js";
 import { ApiError, createCoreClient, configPayload, menuPayload, slotsPayload,
   otpRequestPayload, otpVerifyPayload, cartLines, cartQuotePayload,
   orderPlacePayload, manualOrderPayload, canTakeManualOrders,
@@ -23,7 +24,7 @@ const I18N = {
     call:"Call", login:"Login", backMenu:"← Back to menu", yourOrder:"Your order", toPay:"To pay",
     refresh:"Refresh", cancelOrder:"Request cancellation", search:"Search menu", searchPh:"Search dishes…",
     all:"All", veg:"Veg", nonVeg:"Non-veg", vegetarian:"Vegetarian", nonVegetarian:"Non-vegetarian",
-    menu:"Menu", poweredBy:"Powered by PlotFarms", restaurantCode:"Restaurant code", open:"Open",
+    menu:"Menu", poweredBy:"Powered by PlotFarms", restaurantCode:"Restaurant code", aboutUs:"About the restaurant", open:"Open",
     viewCart:"View cart →", yourCart:"Your cart", cartEmpty:"Your cart is empty. Add something tasty from the menu.",
     fulfilment:"Delivery or pickup?", delivery:"Delivery", pickup:"Pickup", when:"When?", asap:"ASAP", schedule:"Schedule",
     address:"Delivery address", houseStreet:"House / street", housePh:"House no., street", landmark:"Landmark",
@@ -68,7 +69,7 @@ const I18N = {
     call:"కాల్ చేయండి", login:"లాగిన్", backMenu:"← మెనూకు తిరిగి", yourOrder:"మీ ఆర్డర్", toPay:"చెల్లించాల్సింది",
     refresh:"రిఫ్రెష్", cancelOrder:"రద్దు అభ్యర్థించండి", search:"మెనూ వెతకండి", searchPh:"వంటకాలు వెతకండి…",
     all:"అన్నీ", veg:"శాకాహారం", nonVeg:"మాంసాహారం", vegetarian:"శాకాహారం", nonVegetarian:"మాంసాహారం",
-    menu:"మెనూ", poweredBy:"PlotFarms ద్వారా", restaurantCode:"రెస్టారెంట్ కోడ్", open:"తెరవండి",
+    menu:"మెనూ", poweredBy:"PlotFarms ద్వారా", restaurantCode:"రెస్టారెంట్ కోడ్", aboutUs:"రెస్టారెంట్ గురించి", open:"తెరవండి",
     viewCart:"కార్ట్ చూడండి →", yourCart:"మీ కార్ట్", cartEmpty:"మీ కార్ట్ ఖాళీగా ఉంది. మెనూ నుంచి ఏదైనా జోడించండి.",
     fulfilment:"డెలివరీనా, పికప్‌నా?", delivery:"డెలివరీ", pickup:"పికప్", when:"ఎప్పుడు?", asap:"వెంటనే", schedule:"సమయం ఎంచుకోండి",
     address:"డెలివరీ చిరునామా", houseStreet:"ఇల్లు / వీధి", housePh:"ఇంటి నంబరు, వీధి", landmark:"ల్యాండ్‌మార్క్",
@@ -118,6 +119,13 @@ const t = (k, ...a) => { const v = I18N[state.lang][k] ?? I18N.en[k] ?? k; retur
 
 const params = new URLSearchParams(location.search);
 const pathSlug = location.pathname.match(/^\/r\/([^/]+)/)?.[1];
+// The website passes its language on with ?lang=; keep it like a tap on the
+// language button, and drop it from the address so a reload cannot undo one.
+if (["en", "te"].includes(params.get("lang"))) {
+  localStorage.setItem("pf-lang", params.get("lang"));
+  params.delete("lang");
+  history.replaceState(null, "", location.pathname + (params.size ? `?${params}` : "") + location.hash);
+}
 const state = {
   tenantSlug: params.get("tenant") || params.get("slug") || (pathSlug && decodeURIComponent(pathSlug)) || "demo-dosa-house",
   lang: localStorage.getItem("pf-lang") || "en",
@@ -136,18 +144,13 @@ const { api, tool } = createCoreClient({ fetchImpl: (...a) => fetch(...a),
 
 /* ---------- theme seed (contrast-guarded, §19.4) ---------- */
 function applySeed(hex) {
-  if (!/^#[0-9a-f]{6}$/i.test(hex || "")) return;
-  const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  const lum = (c) => { const f = (v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; };
-    return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
-  let c = rgb, guard = 0;
-  while (1.05 / (lum(c) + .05) < 4.5 && guard++ < 20) c = c.map((v) => Math.round(v * .92)); // darken till white text passes
-  const toHex = (a) => "#" + a.map((v) => v.toString(16).padStart(2, "0")).join("");
+  const c = brandColors(hex);
+  if (!c) return;
   const root = document.documentElement.style;
-  root.setProperty("--color-primary", toHex(c));
-  root.setProperty("--color-primary-pressed", toHex(c.map((v) => Math.round(v * .82))));
-  root.setProperty("--color-primary-tint", toHex(c.map((v) => Math.round(v + (255 - v) * .88))));
-  document.querySelector('meta[name="theme-color"]').content = toHex(c);
+  root.setProperty("--color-primary", c.primary);
+  root.setProperty("--color-primary-pressed", c.pressed);
+  root.setProperty("--color-primary-tint", c.tint);
+  document.querySelector('meta[name="theme-color"]').content = c.primary;
 }
 
 /* ---------- UI helpers ---------- */
@@ -196,13 +199,18 @@ async function loadConfig() {
   if (c.logoUrl) { const img = $("#logoImg"); img.src = c.logoUrl; img.hidden = false; $("#logoInitial").hidden = true;
     img.onerror = () => { img.hidden = true; $("#logoInitial").hidden = false; }; }
   applySeed(c.seed);
-  renderMeta();
+  renderMeta(); renderSiteLink();
   if (c.phone) { const b = $("#callBtn"); b.href = `tel:${String(c.phone).replace(/[^\d+]/g, "")}`; b.hidden = false; }
   renderOpenState();
   renderSessionTabs();
   if (!c.deliveryEnabled && c.pickupEnabled) setOrderType("takeaway");
   if (!c.scheduledEnabled) $("#whenSeg [data-when='scheduled']").disabled = true;
   renderPaymentOptions();
+}
+function renderSiteLink() {
+  const a = $("#siteLink");
+  a.hidden = state.sample || !state.config?.website;
+  a.href = `/site/${encodeURIComponent(state.tenantSlug)}${state.lang === "te" ? "?lang=te" : ""}`;
 }
 function renderMeta() {
   const c = state.config, meta = [];
@@ -1067,7 +1075,7 @@ $("#exitSample").onclick = () => setSample(false);
 $("#langToggle").onclick = () => {
   state.lang = state.lang === "en" ? "te" : "en";
   localStorage.setItem("pf-lang", state.lang);
-  applyI18n(); renderMeta(); renderOpenState(); renderSessionTabs();
+  applyI18n(); renderMeta(); renderSiteLink(); renderOpenState(); renderSessionTabs();
   renderMenu(); // category/session labels re-render in the new language
   renderCartBar(); renderCartLines(); renderBill(); renderAuth();
   if (state.when === "scheduled") { renderDateChips(); loadSlots(); }

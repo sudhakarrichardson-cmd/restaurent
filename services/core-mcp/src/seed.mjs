@@ -94,10 +94,23 @@ export async function seedDemo(db, { force = false, paConnector = false } = {}) 
       slug: DEMO_SLUG,
       currency: "INR",
       timezone: "Asia/Kolkata",
+      phone: "+919000000010",
+      website: {
+        tagline: "Dosas, biryani and filter coffee in Kavali",
+        tagline_te: "కావలిలో దోశలు, బిర్యానీ, ఫిల్టర్ కాఫీ",
+        story: "Demo Dosa House is a made-up restaurant, used to try out this website. "
+          + "Your own story goes here.\n\nTell visitors who cooks, which dishes you are known for, "
+          + "and what a first visit is like. Two or three short paragraphs are enough.",
+        story_te: "డెమో దోశ హౌస్ అనేది ఈ వెబ్‌సైట్‌ను పరీక్షించడానికి కల్పించిన రెస్టారెంట్. "
+          + "మీ సొంత కథ ఇక్కడ వస్తుంది.\n\nఎవరు వండుతారు, మీ ప్రత్యేక వంటకాలు ఏమిటి, "
+          + "మొదటిసారి వచ్చేవారికి ఎలా ఉంటుందో చెప్పండి. రెండు మూడు చిన్న పేరాలు చాలు.",
+        address: "Example Street (made-up address)\nKavali, Andhra Pradesh 524201",
+        address_te: "ఉదాహరణ వీధి (కల్పిత చిరునామా)\nకావలి, ఆంధ్రప్రదేశ్ 524201",
+      },
       order_types: ["delivery", "takeaway"],
       payment_methods: ["cash_on_delivery", "upi_on_delivery", "pay_at_counter"],
       modules: {
-        web_ordering: true, manual_orders: true,
+        web_ordering: true, manual_orders: true, website: true,
         scheduled_orders: true, chat_ordering: true, voice_ordering: true,
         table_reservations: false, inventory: false,
         // PA Connector plugin: OFF by default; demo-on only via explicit
