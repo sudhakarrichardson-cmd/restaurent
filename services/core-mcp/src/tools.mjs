@@ -1034,7 +1034,7 @@ function orderSummary(row, items = undefined) {
     note: row.notes ?? null,
     stateReason: row.state_reason,
     // Null until acceptance, and always null without a branch tax profile.
-    offline: row.offline_key ? { number: row.offline_number, syncedAt: iso(row.offline_synced_at) } : null,
+    offline: row.offline_synced_at ? { number: row.offline_number, syncedAt: iso(row.offline_synced_at) } : null,
     invoice: row.invoice_number ? {
       number: row.invoice_number, type: row.invoice_type,
       issuedAt: iso(row.invoice_issued_at), seller: row.invoice_seller,
@@ -1144,6 +1144,10 @@ export async function orderPlace(db, actor, input = {}) {
   const paymentCollected = normalizePaymentCollected(
     input._paymentCollected ?? null);
   const offline = manual && isPlainObject(input._offline) ? input._offline : null;
+  // The staff app sends every order with the key it would have on the waiting
+  // list, so an order whose answer got lost is recognised when it comes again.
+  const offlineKey = offline?.key
+    ?? (manual ? /^offline:([0-9a-f-]{36})$/.exec(idempotencyKey)?.[1] ?? null : null);
   // Validate shape BEFORE hashing / opening the transaction: malformed
   // payloads are 400s and never consume the idempotency key.
   const normalizedLines = normalizeLines(input);
@@ -1411,7 +1415,7 @@ export async function orderPlace(db, actor, input = {}) {
        customerNameSnapshot, customerPhoneSnapshot,
        quote.grand_total_paise, quote.grand_total_paise, paymentMethod,
        JSON.stringify(quote), slotId, scheduledFor, idempotencyKey, note,
-       offline?.capturedAt ?? null, offline?.key ?? null, offline?.number ?? null,
+       offline?.capturedAt ?? null, offlineKey, offline?.number ?? null,
        offline?.kotPrinted === true],
     );
     const order = rows[0];
@@ -1622,6 +1626,9 @@ export async function orderStatus(db, actor, input = {}) {
 
 export async function orderQueue(db, actor, input = {}) {
   requireRole(actor, FRONT, "order_queue");
+  // One order by its number, also a finished one (for a refund).
+  const byNumber = input.orderNumber !== undefined;
+  if (byNumber && !Number.isSafeInteger(input.orderNumber)) throw validationError("orderNumber must be a whole number");
   await hooks.beforeQueue(db, actor);
   return withActor(db, actor, async (q) => {
     await releaseDueScheduled(q, actor);
@@ -1629,9 +1636,9 @@ export async function orderQueue(db, actor, input = {}) {
       "accepted", "preparing", "ready", "out_for_delivery", "delivery_failed"];
     const rows = await q(
       `SELECT * FROM restaurent.orders
-        WHERE tenant_id = $1 AND state = ANY($2::text[])
+        WHERE tenant_id = $1 AND ${byNumber ? "order_number = $2" : "state = ANY($2::text[])"}
         ORDER BY created_at LIMIT 100`,
-      [actor.tenantId, states],
+      [actor.tenantId, byNumber ? input.orderNumber : states],
     );
     const orders = [];
     for (const row of rows) orders.push(orderSummary(row, await fetchItems(q, row.id)));

@@ -218,7 +218,11 @@ class TenantConfig {
     required this.configVersion,
     required this.publicConfig,
     required this.role,
+    this.onlinePayment = false,
   });
+
+  /// Switched on, and a payment company (or its stand-in) is connected.
+  final bool onlinePayment;
   final String tenantId;
   final String tenantSlug;
   final String? branchId;
@@ -227,6 +231,12 @@ class TenantConfig {
   final int configVersion;
   final Json publicConfig;
   final String role;
+
+  /// The Phase 3 modules are on only when the owner switched them on.
+  bool moduleOn(String name) {
+    final v = _map(publicConfig['modules'])[name];
+    return v == true || v is Map && v['enabled'] == true;
+  }
 
   /// Display name from the stored public config blob, if present.
   String? get displayName =>
@@ -257,6 +267,7 @@ class TenantConfig {
             .toList(),
         configVersion: _i(j['configVersion']),
         publicConfig: _map(j['public']),
+        onlinePayment: _map(j['onlinePayment'])['ready'] == true,
         role: _s(j['role']),
       );
 }
@@ -356,7 +367,16 @@ class QueueOrder {
     this.note,
     this.stateReason,
     this.invoice,
+    this.offlineNumber,
   });
+
+  /// The number on the ticket when the order was taken without internet.
+  final String? offlineNumber;
+
+  /// The customer chose to pay online and has not finished. The server does
+  /// not let anyone accept the order before the money is there.
+  bool get waitsForOnlinePayment =>
+      paymentMethod == 'online_now' && paymentState == 'unpaid';
   final String? branchId, assignedDeliveryId, note, stateReason;
   final InvoiceInfo? invoice;
   final String orderId;
@@ -392,6 +412,7 @@ class QueueOrder {
         note: _sn(j['note']),
         stateReason: _sn(j['stateReason']),
         invoice: InvoiceInfo.fromJson(j['invoice']),
+        offlineNumber: _sn(_map(j['offline'])['number']),
       );
 }
 
@@ -433,7 +454,13 @@ class KotOrder {
     this.scheduledFor,
     this.createdAt,
     this.note,
+    this.offlineNumber,
+    this.alreadyPrinted = false,
   });
+
+  /// Taken without internet: the ticket was printed with this number then.
+  final String? offlineNumber;
+  final bool alreadyPrinted;
 
   /// Order-level kitchen note (allergies, "no onion").
   final String? note;
@@ -452,6 +479,8 @@ class KotOrder {
         scheduledFor: _sn(j['scheduledFor']),
         createdAt: _sn(j['createdAt']),
         note: _sn(j['note']),
+        offlineNumber: _sn(j['offlineNumber']),
+        alreadyPrinted: _b(j['alreadyPrinted']),
       );
 }
 

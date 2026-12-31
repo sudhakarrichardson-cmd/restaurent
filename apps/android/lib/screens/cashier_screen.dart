@@ -200,6 +200,7 @@ class _CashierScreenState extends State<CashierScreen> {
   Widget _card(BuildContext context, QueueOrder order) {
     final actions = orderActions(order, widget.session.role);
     final busy = _busy.contains(order.orderId);
+    final unpaid = _isNew(order) && order.waitsForOnlinePayment;
     // Reject sits beside Accept; everything else secondary is in the menu.
     final beside = actions.contains(OrderAction.reject);
     final menu = actions.skip(beside ? 2 : 1).toList();
@@ -218,6 +219,8 @@ class _CashierScreenState extends State<CashierScreen> {
               ),
               StatusChip(order.state),
             ]),
+            if (order.offlineNumber != null)
+              Text('Taken without internet as ${order.offlineNumber}'),
             const SizedBox(height: 6),
             Text('${prettyState(order.orderType)} • '
                 '${prettyState(order.channel)} • ${formatWhen(order.createdAt)}'),
@@ -249,8 +252,14 @@ class _CashierScreenState extends State<CashierScreen> {
             Row(children: [
               Expanded(
                 child: FilledButton(
-                  onPressed: busy ? null : () => _run(order, actions.first),
-                  child: Text(actions.first.label, textAlign: TextAlign.center),
+                  onPressed: busy || unpaid
+                      ? null
+                      : () => _run(order, actions.first),
+                  child: Text(
+                      unpaid
+                          ? 'Waiting for online payment'
+                          : actions.first.label,
+                      textAlign: TextAlign.center),
                 ),
               ),
               if (beside) ...[

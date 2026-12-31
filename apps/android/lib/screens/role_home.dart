@@ -3,17 +3,21 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../api/models.dart';
+import '../offline/offline_desk.dart';
 import '../platform/device.dart';
 import '../state/app_session.dart';
 import '../theme/ruchi_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/ops.dart';
 import 'cashier_screen.dart';
 import 'chef_screen.dart';
 import 'delivery_screen.dart';
 import 'manage_screen.dart';
 import 'manual_order_screen.dart';
+import 'offline_screen.dart';
 import 'owner_screen.dart';
 import 'settings_screen.dart';
+import 'work_screen.dart';
 
 /// Role home routing: owner (dashboard/menu/queue), manager+cashier
 /// (queue), chef (KOT dark), delivery (assigned). Server enforces scope;
@@ -35,6 +39,7 @@ class _Tab {
 class _RoleHomeState extends State<RoleHome> with WidgetsBindingObserver {
   static const _every = Duration(seconds: 15);
   int _index = 0;
+  int _round = 0;
   Timer? _timer;
 
   @override
@@ -42,12 +47,21 @@ class _RoleHomeState extends State<RoleHome> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.session.kotPrinter.addListener(_onPrinter);
+    widget.session.offline.addListener(_redraw);
+    widget.session.attention.addListener(_redraw);
     _onPrinter();
     _start();
+    _pulse();
+  }
+
+  void _redraw() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    widget.session.offline.removeListener(_redraw);
+    widget.session.attention.removeListener(_redraw);
     WidgetsBinding.instance.removeObserver(this);
     widget.session.kotPrinter.removeListener(_onPrinter);
     Device.keepScreenOn(false);
@@ -70,10 +84,7 @@ class _RoleHomeState extends State<RoleHome> with WidgetsBindingObserver {
     _timer = Timer.periodic(_every, (_) => _pulse());
   }
 
-  void _pulse() {
-    widget.session.tick.value++;
-    widget.session.kotPrinter.poll();
-  }
+  void _pulse() => widget.session.pulse(_round++);
 
   /// Automatic printing stops when the phone sleeps, so keep it awake.
   void _onPrinter() {
@@ -94,17 +105,21 @@ class _RoleHomeState extends State<RoleHome> with WidgetsBindingObserver {
         ],
       StaffRole.chef => [
           _Tab('Kitchen', Icons.soup_kitchen, ChefScreen(session: s)),
+          _Tab('More', Icons.more_horiz, ManageScreen(session: s)),
         ],
       StaffRole.delivery => [
           _Tab('Deliveries', Icons.delivery_dining, DeliveryScreen(session: s)),
+          if (s.tenantConfig?.moduleOn('employee') ?? false)
+            _Tab('My work', Icons.badge, WorkScreen(session: s)),
         ],
       StaffRole.manager || StaffRole.cashier => [
           _Tab('Orders', Icons.receipt_long, CashierScreen(session: s)),
           _Tab('Take Order', Icons.add_shopping_cart,
               ManualOrderScreen(session: s)),
-          if (s.role == StaffRole.manager)
-            _Tab('Manage', Icons.settings_applications,
-                ManageScreen(session: s)),
+          s.role == StaffRole.manager
+              ? _Tab('Manage', Icons.settings_applications,
+                  ManageScreen(session: s))
+              : _Tab('More', Icons.more_horiz, ManageScreen(session: s)),
         ],
       _ => [
           // unknown fallback: queue only, no order entry
@@ -117,6 +132,8 @@ class _RoleHomeState extends State<RoleHome> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final tabs = _tabs();
     final index = _index < tabs.length ? _index : 0;
+    final offline = widget.session.offline;
+    final waiting = offline.waiting.length;
     final isChef = widget.session.role == StaffRole.chef;
     return Scaffold(
       backgroundColor:
@@ -151,6 +168,15 @@ class _RoleHomeState extends State<RoleHome> with WidgetsBindingObserver {
         if (widget.session.kotPrinter.problem != null)
           ProblemBar('KOT printing stopped. ${widget.session.kotPrinter.problem}',
               onRetry: widget.session.kotPrinter.retry),
+        if (OfflineDesk.frontRoles.contains(widget.session.role) &&
+            (!offline.online || waiting > 0))
+          ProblemBar(
+              '${offline.online ? 'Sending orders' : offline.ready ? 'No internet. New orders are kept on this phone' : 'No internet'}'
+              '${waiting > 0 ? ' ($waiting waiting)' : ''}.',
+              color: RuchiTokens.warning,
+              action: 'Open',
+              onRetry: () => openPage<void>(context, 'Offline orders',
+                  OfflineScreen(session: widget.session))),
         Expanded(
           child: IndexedStack(
             index: index,
@@ -164,7 +190,13 @@ class _RoleHomeState extends State<RoleHome> with WidgetsBindingObserver {
               onDestinationSelected: (i) => setState(() => _index = i),
               destinations: [
                 for (final t in tabs)
-                  NavigationDestination(icon: Icon(t.icon), label: t.label),
+                  NavigationDestination(
+                      icon: Badge(
+                          isLabelVisible: t.body is ManageScreen &&
+                              widget.session.attention.total > 0,
+                          label: Text('${widget.session.attention.total}'),
+                          child: Icon(t.icon)),
+                      label: t.label),
               ],
             )
           : null,

@@ -6,7 +6,9 @@ import 'package:flutter/foundation.dart';
 import '../api/api_client.dart';
 import '../api/models.dart';
 import '../platform/device.dart';
+import '../offline/offline_desk.dart';
 import '../printer/printer_transport.dart';
+import 'attention.dart';
 import 'kot_auto_printer.dart';
 
 /// The signed-in person and this phone's settings. Saved encrypted, so a
@@ -14,18 +16,31 @@ import 'kot_auto_printer.dart';
 /// Tenant/role always come from the backend token response, never from
 /// anything typed on the device. The token is never logged.
 class AppSession extends ChangeNotifier {
-  AppSession({SecureStore? store, PrinterTransport? printer})
+  AppSession({
+    SecureStore? store,
+    SecureStore? offlineStore,
+    PrinterTransport? printer,
+  })
       : settings = ApiSettings(),
         _store = store ?? KeystoreSecureStore(),
         printer = printer ?? MethodChannelPrinterTransport() {
     api = RestaurantApi(settings)..onSignedOut = _signedOut;
     kotPrinter = KotAutoPrinter(this);
+    offline = OfflineDesk(
+        this,
+        offlineStore ??
+            (store == null
+                ? KeystoreSecureStore('offline')
+                : MemorySecureStore()));
+    attention = Attention(this);
   }
   final ApiSettings settings;
   final SecureStore _store;
   final PrinterTransport printer;
   late final RestaurantApi api;
   late final KotAutoPrinter kotPrinter;
+  late final OfflineDesk offline;
+  late final Attention attention;
 
   /// Goes up every few seconds while the app is open; lists reload on it.
   final ValueNotifier<int> tick = ValueNotifier(0);
@@ -62,6 +77,7 @@ class AppSession extends ChangeNotifier {
 
   /// Reads the saved login and settings. Never throws.
   Future<void> restore() async {
+    await offline.restore();
     Json saved;
     try {
       final text = await _store.read();
@@ -90,6 +106,7 @@ class AppSession extends ChangeNotifier {
       actorId = str('actorId');
       expiresAt = str('expiresAt');
       demoMode = saved['demoMode'] == true;
+      tenantConfig = offline.configFor(settings.tenantSlug);
       unawaited(loadTenantConfig());
     }
     notifyListeners();
@@ -168,6 +185,30 @@ class AppSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Everything that repeats while the app is open; [round] counts 15 s.
+  void pulse(int round) {
+    tick.value++;
+    kotPrinter.poll();
+    if (round % 40 == 0) {
+      unawaited(_freshen());
+    } else if (round % 4 == 0) {
+      unawaited(attention.refresh());
+    }
+    unawaited(offline.sync());
+  }
+
+  /// Switches and prices from other phones, also ready for no internet.
+  Future<void> _freshen() async {
+    await loadTenantConfig();
+    unawaited(attention.refresh());
+    if (!offline.enabled) return;
+    try {
+      await api.menuItems();
+    } catch (_) {
+      // The older copy stays.
+    }
+  }
+
   void _signedOut(String message) {
     signedOutMessage = 'Please log in again: $message.';
     logout();
@@ -184,6 +225,7 @@ class AppSession extends ChangeNotifier {
     deviceCredential = null;
     tenantConfig = null;
     demoMode = false;
+    attention.clear();
     unawaited(save());
     notifyListeners();
   }

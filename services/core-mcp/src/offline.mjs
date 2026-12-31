@@ -178,8 +178,15 @@ async function resolve(db, actor, input = {}) {
     // A booked time that is full: another one, or none (cook it now).
     const slot = input.slotId === undefined ? {} : { slotId: input.slotId };
     const extra = { free: true, order: slot, offline: { approved: true, asTaken } };
+    const { quote } = await withActor(db, effective,
+      (q) => priceCart(q, effective, { ...c.order, _offline: extra.offline }));
+    // The customer paid what they were told; a dearer order still has the rest due.
+    const paid = c.order.paymentCollected;
+    if (paid) {
+      extra.order.paymentCollected = { ...paid,
+        amountPaise: Math.min(paid.amountPaise ?? c.shown.totalPaise, quote.grand_total_paise) };
+    }
     if (asTaken) {
-      const { quote } = await withActor(db, effective, (q) => priceCart(q, effective, { ...c.order, _offline: extra.offline }));
       if (quote.grand_total_paise !== c.shown.totalPaise) {
         throw new ApiError("STATE_CONFLICT",
           "the tax settings have changed since, so the old total cannot be kept; use today's prices", 409,

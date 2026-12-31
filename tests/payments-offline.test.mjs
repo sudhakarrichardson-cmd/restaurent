@@ -187,7 +187,21 @@ test("price changed meanwhile: kept for the owner, who keeps the old price", asy
   const p = await t.ok("offline_order_sync", taken(), "cashier");
   const today = await t.ok("offline_conflict_resolve", { conflictId: p.conflict.id, action: "current_price" }, "manager");
   assert.equal(today.order.totalPaise, 50000);
+  // Only the 438 rupees the customer really paid are booked.
+  assert.equal(today.order.collectAmountPaise, 6200);
   await setPrice(id, 21900);
+});
+
+test("the answer got lost, not the order: it does not become two orders", async () => {
+  const o = taken();
+  const sent = await t.ok("order_manual_create", { ...o.order, entrySurface: "android_app",
+    idempotencyKey: `offline:${o.offlineKey}` }, "cashier");
+  const res = await t.ok("offline_order_sync", o, "owner");
+  assert.equal(res.status, "synced");
+  assert.equal(res.replayed, true);
+  assert.equal(res.order.orderId, sent.orderId);
+  const [found] = (await t.ok("order_queue", { orderNumber: sent.orderNumber }, "cashier")).orders;
+  assert.equal(found.orderId, sent.orderId);
 });
 
 test("dish gone, module off, too old: never lost, and dropped only with a reason", async () => {

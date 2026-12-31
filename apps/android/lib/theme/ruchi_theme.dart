@@ -15,6 +15,7 @@ abstract final class RuchiTokens {
   static const primaryPressed = Color(0xFF7C2D12);
   static const primaryTint = Color(0xFFFFEDD5);
   static const accent = Color(0xFF0F766E);
+  static const accentTint = Color(0xFFCFE8E5);
   static const success = Color(0xFF166534);
   static const danger = Color(0xFF991B1B);
   static const warning = Color(0xFFB45309);
@@ -55,6 +56,9 @@ ThemeData ruchiLightTheme({Color seed = RuchiTokens.primary}) {
     primary: seed,
     onPrimary: Colors.white,
     secondary: RuchiTokens.accent,
+    onSecondary: Colors.white,
+    secondaryContainer: RuchiTokens.accentTint,
+    onSecondaryContainer: RuchiTokens.ink,
     surface: RuchiTokens.surface,
     onSurface: RuchiTokens.ink,
     error: RuchiTokens.danger,
@@ -72,7 +76,8 @@ ThemeData ruchiLightTheme({Color seed = RuchiTokens.primary}) {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(kTargetMin, kTarget),
-        textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+        // Named, as in the rest of the theme: without it the tests draw boxes.
+        textStyle: const TextStyle(fontFamily: 'Roboto', fontSize: 17, fontWeight: FontWeight.w600),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),

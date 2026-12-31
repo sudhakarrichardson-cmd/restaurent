@@ -4,8 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
 import '../api/models.dart';
+import '../offline/money.dart';
+import '../offline/offline_desk.dart';
 import '../state/app_session.dart';
 import '../widgets/common.dart';
+import 'offline_screen.dart';
 
 /// Manual phone/walk-in order entry (owner/manager/cashier only — the tab
 /// does not exist for chef/delivery and the backend tool refuses them).
@@ -50,6 +53,9 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
   final Map<String, _Line> _lines = {};
   int? _quoteTotalPaise;
   bool _loading = true;
+
+  /// Shown from the copy on this phone, because the server is not reachable.
+  bool _offline = false;
   bool _placing = false;
   String? _error;
   String _idempotencyKey = newUuid();
@@ -74,18 +80,29 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
       _error = null;
     });
     try {
-      final items = await widget.session.api.menuItems();
+      List<MenuItem> items;
+      var offline = false;
+      try {
+        items = await widget.session.api.menuItems();
+      } on ApiException catch (e) {
+        if (!e.isConnection || !widget.session.offline.ready) rethrow;
+        items = widget.session.offline.menu;
+        offline = true;
+      }
       _branchId ??= widget.session.branchId ??
           widget.session.tenantConfig?.branchId;
       List<SlotOption> slots = const [];
       try {
-        slots = await widget.session.api
-            .availableSlots(branchId: _effectiveBranchId);
+        if (!offline) {
+          slots = await widget.session.api
+              .availableSlots(branchId: _effectiveBranchId);
+        }
       } catch (_) {
         // ASAP entry still works without the slot list.
       }
       if (!mounted) return;
       setState(() {
+        _offline = offline;
         _items = items.where((i) => i.isAvailable).toList();
         _slots = slots;
         _loading = false;
@@ -94,7 +111,7 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = e.toString();
+        _error = errorText(e);
       });
     }
   }
@@ -148,8 +165,29 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
           lines: lines,
           orderType: _orderType,
           branchId: _effectiveBranchId);
-      if (mounted) setState(() => _quoteTotalPaise = total);
-    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _quoteTotalPaise = total;
+          _offline = false;
+        });
+      }
+    } on ApiException catch (e) {
+      final desk = widget.session.offline;
+      if (e.isConnection && desk.ready) {
+        try {
+          final q = desk.quote(lines, _orderType);
+          if (mounted) {
+            setState(() {
+              _quoteTotalPaise = q['grand_total_paise'] as int;
+              _offline = true;
+              _slotId = null;
+            });
+          }
+        } on MoneyException catch (e) {
+          if (mounted) showError(context, e);
+        }
+        return;
+      }
       if (mounted) showError(context, e);
     }
   }
@@ -176,6 +214,15 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
       return;
     }
     setState(() => _placing = true);
+    final address = _orderType == 'delivery'
+        ? {
+            'line1': _line1.text.trim(),
+            'area': _area.text.trim().isEmpty ? null : _area.text.trim(),
+            'city': _area.text.trim().isEmpty ? null : _area.text.trim(),
+            'pincode':
+                _pincode.text.trim().isEmpty ? null : _pincode.text.trim(),
+          }
+        : null;
     try {
       final result = await widget.session.api.manualOrderCreate(
         entry: _entry,
@@ -185,16 +232,10 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
         lines: lines,
         orderType: _orderType,
         paymentMethod: _paymentMethod,
-        idempotencyKey: _idempotencyKey,
-        address: _orderType == 'delivery'
-            ? {
-                'line1': _line1.text.trim(),
-                'area': _area.text.trim().isEmpty ? null : _area.text.trim(),
-                'city': _area.text.trim().isEmpty ? null : _area.text.trim(),
-                'pincode':
-                    _pincode.text.trim().isEmpty ? null : _pincode.text.trim(),
-              }
-            : null,
+        // The key it keeps if it has to wait on this phone, so an order whose
+        // answer got lost never becomes two.
+        idempotencyKey: 'offline:$_idempotencyKey',
+        address: address,
         slotId: _slotId,
         paymentCollectedMethod: _collected ? _paymentChoice : null,
         note: _note.text.trim(),
@@ -204,26 +245,87 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
           'Manual order ${result.orderNumber} ${result.state} · ${formatPaise(result.totalPaise)}');
       widget.session.tick.value++;
       unawaited(widget.session.kotPrinter.poll());
-      // Fresh form + fresh idempotency key for the next entry.
-      setState(() {
-        _idempotencyKey = newUuid();
-        _lines.clear();
-        _quoteTotalPaise = null;
-        _collected = false;
-        _slotId = null;
-        _name.clear();
-        _phone.clear();
-        _line1.clear();
-        _area.clear();
-        _pincode.clear();
-        _note.clear();
-      });
+      _fresh();
+    } on ApiException catch (e) {
+      final desk = widget.session.offline;
+      if (!e.isConnection || !desk.ready) {
+        if (mounted) showError(context, e);
+        return;
+      }
+      if (_slotId != null) {
+        if (mounted) {
+          showInfo(context, 'No internet. An order for later needs the '
+              'internet; choose ASAP or try again.');
+        }
+        return;
+      }
+      await _keep(desk, lines, address);
     } catch (e) {
       // Keep _idempotencyKey: retrying this entry must not duplicate.
       if (mounted) showError(context, e);
     } finally {
       if (mounted) setState(() => _placing = false);
     }
+  }
+
+  /// Fresh form + fresh idempotency key for the next entry.
+  void _fresh() => setState(() {
+        _idempotencyKey = newUuid();
+        _lines.clear();
+        _quoteTotalPaise = null;
+        _collected = false;
+        _slotId = null;
+        for (final c in [_name, _phone, _line1, _area, _pincode, _note]) {
+          c.clear();
+        }
+      });
+
+  /// No internet: the order waits on this phone. The kitchen screen cannot
+  /// show it now, so the person gives the ticket to the kitchen.
+  Future<void> _keep(OfflineDesk desk, List<Json> lines, Json? address) async {
+    final OfflineOrder kept;
+    try {
+      kept = await desk.capture(_idempotencyKey, {
+        'entry': _entry,
+        if (_effectiveBranchId != null) 'branchId': _effectiveBranchId,
+        'customer': {
+          if (_name.text.trim().isNotEmpty) 'name': _name.text.trim(),
+          if (_phone.text.trim().isNotEmpty) 'phone': _phone.text.trim(),
+        },
+        'lines': lines,
+        'orderType': _orderType,
+        'paymentMethod': _paymentMethod,
+        if (address != null) 'address': address,
+        if (_collected) 'paymentCollected': {'method': _paymentChoice},
+        if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
+      });
+    } catch (e) {
+      if (mounted) showError(context, e);
+      return;
+    }
+    if (!mounted) return;
+    _fresh();
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Saved on this phone'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('No internet, so the kitchen screen does not show this '
+                'order. Print the KOT or tell the kitchen. It is sent by '
+                'itself when the internet is back.'),
+            const SizedBox(height: 12),
+            ListenableBuilder(
+                listenable: desk,
+                builder: (c, w) => OfflineOrderCard(widget.session, kept)),
+          ]),
+        ),
+        actions: [
+          FilledButton(
+              onPressed: () => Navigator.pop(c), child: const Text('Done')),
+        ],
+      ),
+    );
   }
 
   @override
@@ -350,7 +452,7 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
         ),
         const SizedBox(height: 16),
         if (_quoteTotalPaise != null)
-          Text('Bill (server quote): ${formatPaise(_quoteTotalPaise!)}',
+          Text('Bill (${_offline ? 'no internet' : 'server quote'}): ${formatPaise(_quoteTotalPaise!)}',
               style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         FilledButton(

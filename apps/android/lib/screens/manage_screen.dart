@@ -4,18 +4,33 @@ import '../api/models.dart';
 import '../state/app_session.dart';
 import '../theme/ruchi_theme.dart';
 import '../widgets/common.dart';
+import 'bookings_screen.dart';
+import 'offline_screen.dart';
+import 'refunds_screen.dart';
+import 'reports_screen.dart';
+import 'stock_screen.dart';
+import 'work_screen.dart';
 
-/// Owner and manager menu for everything that is not today's orders.
+/// Everything that is not today's orders, by job and by what the owner has
+/// switched on. The server checks the same again.
 class ManageScreen extends StatelessWidget {
   const ManageScreen({super.key, required this.session});
   final AppSession session;
 
   @override
   Widget build(BuildContext context) {
-    Widget entry(IconData icon, String title, String subtitle, Widget page) =>
+    final role = session.role;
+    final runs = role == StaffRole.owner || role == StaffRole.manager;
+    final front = runs || role == StaffRole.cashier;
+    bool on(String module) => session.tenantConfig?.moduleOn(module) ?? false;
+    Widget entry(IconData icon, String title, String subtitle, Widget page,
+            {String count = ''}) =>
         Card(
           child: ListTile(
-            leading: Icon(icon),
+            leading: Badge(
+                isLabelVisible: session.attention[count] > 0,
+                label: Text('${session.attention[count]}'),
+                child: Icon(icon)),
             title: Text(title),
             subtitle: Text(subtitle),
             trailing: const Icon(Icons.chevron_right),
@@ -25,9 +40,42 @@ class ManageScreen extends StatelessWidget {
                     body: SafeArea(child: page)))),
           ),
         );
-    return ListView(padding: const EdgeInsets.all(12), children: [
-      entry(Icons.group, 'Staff', 'Invite people, switch access off',
-          StaffScreen(session: session)),
+    final entries = [
+      if (front && on('table_reservations'))
+        entry(Icons.table_restaurant, 'Table bookings',
+            'Answer requests, seat guests', BookingsScreen(session: session),
+            count: 'bookings'),
+      if (role != StaffRole.delivery && on('inventory'))
+        entry(Icons.inventory_2, 'Stock',
+            runs ? 'What is left, purchase orders' : 'What is left',
+            StockScreen(session: session), count: 'stock'),
+      if (role != StaffRole.delivery)
+        entry(Icons.menu_book, 'Kitchen plan', 'Orders with a booked time',
+            KitchenPlanScreen(session: session)),
+      if (front && (on('offline_orders') || session.attention['offline'] > 0))
+        entry(Icons.cloud_off, 'Offline orders',
+            'Taken without internet', OfflineScreen(session: session),
+            count: 'offline'),
+      if (front)
+        entry(Icons.currency_rupee, 'Refunds', 'Money that goes back to guests',
+            RefundsScreen(session: session), count: 'refunds'),
+      if (on('employee'))
+        entry(Icons.badge, 'My work', 'Clock in, shifts and tasks',
+            WorkScreen(session: session)),
+      if (runs) ...[
+        if (on('employee'))
+          entry(Icons.event_available, 'Team', 'Attendance, shifts and tasks',
+              TeamScreen(page: (part) => TeamPart(part, session: session))),
+        if (session.isOwner || on('inventory'))
+          entry(Icons.bar_chart, 'Reports',
+              session.isOwner ? 'Sales, GST, margin, stock' : 'Stock',
+              ReportsScreen(session: session)),
+        if (on('table_reservations'))
+          entry(Icons.chair, 'Tables', 'Names and seats',
+              TablesScreen(session: session)),
+        entry(Icons.group, 'Staff', 'Invite people, switch access off',
+            StaffScreen(session: session)),
+      ],
       if (session.isOwner) ...[
         entry(Icons.tune, 'Restaurant settings',
             'Order types, payment, delivery, modules',
@@ -37,7 +85,9 @@ class ManageScreen extends StatelessWidget {
         entry(Icons.history, 'Activity', 'Who changed what, and when',
             AuditScreen(session: session)),
       ],
-    ]);
+    ];
+    return SingleChildScrollView(
+        padding: const EdgeInsets.all(12), child: Column(children: entries));
   }
 }
 
@@ -272,6 +322,7 @@ class _RestaurantSettingsScreenState extends State<RestaurantSettingsScreen> {
     final delivery = (p['delivery'] as Map?) ?? const <String, dynamic>{};
     final modules = (p['modules'] as Map?) ?? const <String, dynamic>{};
     final gst = (p['gst'] as Map?) ?? const <String, dynamic>{};
+    final bookings = (p['reservations'] as Map?) ?? const <String, dynamic>{};
 
     bool moduleOn(String key) {
       final v = modules[key];
@@ -336,30 +387,34 @@ class _RestaurantSettingsScreenState extends State<RestaurantSettingsScreen> {
       );
     }
 
-    Widget minutes(String title, String key, String field, int fallback) {
-      final value = p[key] is num ? (p[key] as num).toInt() : fallback;
+    Widget whole(String title, Object? now, int fallback, String unit,
+        Json Function(int) change) {
+      final value = now is num ? now.toInt() : fallback;
       return ListTile(
         title: Text(title),
-        trailing: Text('$value min'),
+        trailing: Text('$value $unit'),
         onTap: _busy
             ? null
             : () async {
                 final text = await askText(context,
                     title: title,
-                    label: 'Minutes',
+                    label: unit == 'min' ? 'Minutes' : prettyState(unit),
                     confirm: 'Save',
                     keyboard: TextInputType.number,
                     initial: '$value');
                 if (text == null) return;
                 final next = int.tryParse(text);
                 if (next == null) {
-                  if (mounted) showInfo(context, 'Enter whole minutes.');
+                  if (mounted) showInfo(context, 'Enter a whole number.');
                   return;
                 }
-                await _save(c, {field: next});
+                await _save(c, change(next));
               },
       );
     }
+
+    Widget minutes(String title, String key, String field, int fallback) =>
+        whole(title, p[key], fallback, 'min', (v) => {field: v});
 
     Widget heading(String text) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
@@ -378,6 +433,21 @@ class _RestaurantSettingsScreenState extends State<RestaurantSettingsScreen> {
             (v) => {'modules': {'manual_orders': v}}),
         toggle('Scheduled orders', moduleOn('scheduled_orders'),
             (v) => {'modules': {'scheduled_orders': v}}),
+        toggle('Stock and purchase orders', c.moduleOn('inventory'),
+            (v) => {'modules': {'inventory': v}}),
+        toggle('Attendance, shifts and tasks', c.moduleOn('employee'),
+            (v) => {'modules': {'employee': v}}),
+        toggle('Table bookings', c.moduleOn('table_reservations'),
+            (v) => {'modules': {'table_reservations': v}}),
+        toggle('Orders without internet', c.moduleOn('offline_orders'),
+            (v) => {'modules': {'offline_orders': v}},
+            note: 'Phone and walk-in orders wait on the phone and are sent '
+                'when the internet is back'),
+        toggle('Online payment', c.moduleOn('online_payment'),
+            (v) => {'modules': {'online_payment': v}},
+            note: c.moduleOn('online_payment') && !c.onlinePayment
+                ? 'On, but no payment company is connected to the server'
+                : 'Guests pay in the web shop'),
         toggle('Only take web orders in opening hours',
             p['enforce_session_hours'] == true,
             (v) => {'enforceSessionHours': v}),
@@ -432,6 +502,21 @@ class _RestaurantSettingsScreenState extends State<RestaurantSettingsScreen> {
             'scheduled_release_lead_minutes',
             'scheduledReleaseLeadMinutes',
             p['prep_minutes'] is num ? (p['prep_minutes'] as num).toInt() : 30),
+        if (c.moduleOn('table_reservations')) ...[
+          heading('Table bookings'),
+          toggle('Confirm by itself when a table is free',
+              bookings['auto_confirm'] == true,
+              (v) => {'reservations': {'autoConfirm': v}},
+              note: 'Off: someone answers each request within 30 minutes'),
+          for (final (title, key, field, fallback, unit) in const [
+            ('A table is taken for', 'duration_minutes', 'durationMinutes', 90, 'min'),
+            ('Largest group online', 'max_party', 'maxParty', 12, 'people'),
+            ('Book at most ahead', 'days_ahead', 'daysAhead', 30, 'days'),
+            ('Book at least ahead', 'lead_minutes', 'leadMinutes', 60, 'min'),
+          ])
+            whole(title, bookings[key], fallback, unit,
+                (v) => {'reservations': {field: v}}),
+        ],
         const SizedBox(height: 24),
       ],
     );

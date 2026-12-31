@@ -18,12 +18,22 @@ class MemorySecureStore implements SecureStore {
 }
 
 class KeystoreSecureStore implements SecureStore {
+  KeystoreSecureStore([this.name = 'session']);
+
+  /// 'session' (login and settings) or 'offline' (orders that still wait).
+  final String name;
   static const _channel = MethodChannel('plotfarms/secure_store');
   @override
-  Future<String?> read() => _quiet(() => _channel.invokeMethod<String>('read'));
+  Future<String?> read() =>
+      _quiet(() => _channel.invokeMethod<String>('read', {'name': name}));
   @override
-  Future<void> write(String value) =>
-      _quiet(() => _channel.invokeMethod<void>('write', {'value': value}));
+  Future<void> write(String value) {
+    Future<void> run() =>
+        _channel.invokeMethod<void>('write', {'name': name, 'value': value});
+    // A login that was not saved means logging in again. An order that was
+    // not saved is a lost sale, so that failure must be seen.
+    return name == 'offline' ? run() : _quiet(run);
+  }
 }
 
 abstract final class Device {
@@ -38,6 +48,13 @@ abstract final class Device {
       _quiet(() => _channel.invokeMethod<void>('keepScreenOn', {'on': on}));
   static Future<void> chime() =>
       _quiet(() => _channel.invokeMethod<void>('chime'));
+
+  /// Puts a text file in the phone's Downloads. False before Android 10.
+  static Future<bool> saveDownload(
+          String filename, String mimeType, String content) async =>
+      await _quiet(() => _channel.invokeMethod<bool>('saveDownload',
+          {'filename': filename, 'mimeType': mimeType, 'content': content})) ??
+      false;
 
   static Future<bool> _open(Uri uri) async =>
       await _quiet(() =>
