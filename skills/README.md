@@ -7,5 +7,4 @@ A Skill is behaviour + guardrails + which MCP tools it may call. It holds
 results at runtime. One definition serves every tenant; per-tenant config
 (`ai_agent:` switches, language, modules) decides what is on.
 
-Phase 0 status: placeholder `SKILL.md` files stating purpose + guardrails.
-Full Skill contracts (§10) are written with the contract pack / Phase 2.
+The `tools:` list in each file is enforced by `services/agent/src/skills.mjs`.

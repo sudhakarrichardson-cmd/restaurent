@@ -1,15 +1,15 @@
-# agent — Agent runtime (Phase 2)
+# agent: understanding and the 9 agents
 
-Hosts the orchestrator + 8 specialist agents (§10A.0): order, owner,
-kitchen, delivery, inventory, employee, support, reports. One agent
-definition serves all tenants; per-tenant config switches agents/modules
-and sets language/persona. Behaviour lives in `skills/`; truth lives only
-behind MCP tools in `services/core-mcp`.
+A library used by `services/gateway`; it has no process of its own.
 
-Hard rules (§8.9/§10A.0): no DB credential, no Supabase MCP, no plugin
-secrets in the agent session; never invent price/stock/slot/ETA; owner
-confirmation for price change/refund/PO-send/payroll/marketing/config;
-bought price/margin owner-admin only; human handover when unsure.
+- `understand.mjs`: dishes, numbers, times and requests from Telugu, Telugu in
+  English letters, and English. Rules only, no account needed.
+- `agents.mjs`: picks one of the 9 agents (order, owner, kitchen, delivery,
+  inventory, employee, support, reports, plus the orchestrator) and runs a turn.
+- `skills.mjs`: reads `skills/*/SKILL.md`; an agent can call only the tools
+  listed there, and Core checks the person's role again.
+- `core-client.mjs`: MCP client. The only way to reach data.
+- `claude.mjs`: optional language model (`LLM_PROVIDER=claude`).
 
-**Phase 0 status:** hello stub only. LLM/STT/TTS stay replaceable plugins
-(§12.5); provider choice follows the Phase 0 Telugu eval spike.
+No database login, no provider secrets, no invented prices. Details:
+[docs/chat-and-agents.md](../../docs/chat-and-agents.md).

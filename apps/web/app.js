@@ -609,7 +609,10 @@ function renderAuth() {
   if (logged) $("#loggedInText").textContent = t("loggedInAs", state.customer?.phone || state.customer?.name || "");
   // Staff console: manual phone/walk-in order entry for owner/manager/
   // cashier only (backend tool enforces the same gate).
-  $("#takeOrderBtn").hidden = !(logged && canTakeManualOrders(state.customer?.role));
+  const front = logged && canTakeManualOrders(state.customer?.role);
+  $("#takeOrderBtn").hidden = !front;
+  $("#chatsBtn").hidden = !front;
+  if (!logged) closeChats();
   updatePlaceButton();
 }
 let otpPhone = "";
@@ -890,6 +893,81 @@ $("#manualForm").addEventListener("submit", async (e) => {
     // Keep manualIdempotency: retrying this entry must not duplicate.
     showError(err, errText(ex));
   } finally { manualPlacing = false; $("#manualSubmit").disabled = false; }
+});
+
+/* ---------- staff: customer chats ---------- */
+// WhatsApp and Telegram chats: read them, answer, take over from the
+// assistant and hand back. The server allows owner, manager and cashier only.
+const chats = { open: null, timer: null };
+const chatTime = (at) => (at ? new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
+function closeChats() {
+  clearInterval(chats.timer);
+  chats.open = null;
+  if ($("#chatsDialog").open) $("#chatsDialog").close();
+}
+async function refreshChats() {
+  try {
+    if (chats.open) await showChat(); else await showChatList();
+    showError($("#chatsError"), "");
+  } catch (e) { showError($("#chatsError"), errText(e)); }
+}
+async function showChatList() {
+  const list = (await tool("chat_list", {})).chats;
+  if (chats.open) return;
+  $("#chatOpen").hidden = true; $("#chatBack").hidden = true; $("#chatList").hidden = false;
+  $("#chatsHeading").textContent = "Chats";
+  const html = list.map((c) => `
+    <button type="button" class="chat-row" data-chat="${esc(c.id)}">
+      <strong>${esc(c.name || "Customer")}</strong> <span class="muted small">${esc(c.channel)} · ${esc(chatTime(c.lastAt))}</span>
+      ${c.mode === "human" ? `<span class="chat-wait">Needs a person${c.reason ? `: ${esc(c.reason)}` : ""}</span>` : ""}
+      <span class="muted small chat-last">${esc((c.lastText || "").slice(0, 90))}</span>
+    </button>`).join("") || `<p class="muted">No chats yet. Customers who write on WhatsApp or Telegram appear here.</p>`;
+  // Unchanged: leave it, so that keyboard focus stays where it is.
+  if ($("#chatList").dataset.html === html) return;
+  $("#chatList").dataset.html = html;
+  $("#chatList").innerHTML = html;
+  $$("#chatList [data-chat]").forEach((b) => { b.onclick = () => { chats.open = b.dataset.chat; refreshChats(); }; });
+}
+async function showChat() {
+  const id = chats.open;
+  const c = await tool("chat_messages", { chatId: id });
+  if (chats.open !== id) return;
+  $("#chatList").hidden = true; $("#chatOpen").hidden = false; $("#chatBack").hidden = false;
+  $("#chatsHeading").textContent = c.name || "Customer";
+  $("#chatState").textContent = c.mode === "human"
+    ? "You are answering. The assistant is quiet in this chat." : "The assistant is answering. Sending a message takes over.";
+  $("#chatModeBtn").textContent = c.mode === "human" ? "Hand back to the assistant" : "Take over this chat";
+  $("#chatModeBtn").dataset.mode = c.mode === "human" ? "agent" : "human";
+  const who = { person: "", agent: "Assistant", staff: "Staff", system: "Automatic" };
+  const box = $("#chatMessages");
+  const html = c.messages.map((m) => `<div class="chat-msg${m.from === "person" ? "" : " ours"}">${esc(m.text || "(no text)")}
+    <span class="muted small">${m.kind === "voice" && m.from === "person" ? "🎤 " : ""}${esc([who[m.from], chatTime(m.at),
+      m.delivery === "failed" ? "NOT SENT" : m.delivery && m.delivery !== "sent" ? "sending" : ""].filter(Boolean).join(" · "))}</span></div>`).join("");
+  if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html; box.scrollTop = box.scrollHeight; }
+}
+$("#chatsBtn").onclick = () => {
+  chats.open = null;
+  $("#chatsDialog").showModal();
+  refreshChats();
+  clearInterval(chats.timer);
+  chats.timer = setInterval(refreshChats, 5000);
+};
+$("#chatsDialog").addEventListener("close", () => clearInterval(chats.timer));
+$("#chatBack").onclick = () => { chats.open = null; $("#chatForm").reset(); refreshChats(); };
+$("#chatModeBtn").onclick = async (e) => {
+  try { await tool("chat_mode", { chatId: chats.open, mode: e.currentTarget.dataset.mode }); } catch (ex) { return showError($("#chatsError"), errText(ex)); }
+  refreshChats();
+};
+$("#chatForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const button = $("#chatForm button"), text = String(new FormData(e.target).get("text") || "").trim();
+  if (!text || button.disabled) return;
+  button.disabled = true;
+  try {
+    await tool("chat_reply", { chatId: chats.open, text });
+    e.target.reset();
+    refreshChats();
+  } catch (ex) { showError($("#chatsError"), errText(ex)); } finally { button.disabled = false; }
 });
 
 /* ---------- tracking ---------- */

@@ -41,7 +41,17 @@ export type ToolName =
   | "menu_item_availability_set"
   | "daily_sales"
   | "create_staff_invite"
-  | "redeem_activation_code";
+  | "redeem_activation_code"
+  | "kitchen_menu"
+  | "order_history"
+  | "feedback_submit"
+  | "feedback_list"
+  | "handover_request"
+  | "confirm_action"
+  | "chat_list"
+  | "chat_messages"
+  | "chat_reply"
+  | "chat_mode";
 
 export interface Envelope<T> {
   ok: boolean;

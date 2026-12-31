@@ -12,6 +12,19 @@ Schemas: `packages/contracts/schemas/pa_inbound.request.schema.json`,
 `services/core-mcp/src/pa-connector.mjs` + migration
 `supabase/migrations/0004_pa_connector.sql` (RLS role `pa`).
 
+## Connect a restaurant
+
+```
+npm run pa:register -- demo-dosa-house           # switch on, make app id + secret
+npm run dev:core                                 # restart, so it reads the secret
+npm run pa:register -- demo-dosa-house --check   # one signed request, as PA sends
+```
+
+It prints the app id and address; the secret goes only into `.env`. Real use also
+needs a public https address and the same app id and secret entered on PA's side.
+Neither exists yet, so no live registration has been done. A database on another
+computer is refused unless you add `--server`.
+
 ## Endpoint and auth
 
 ```

@@ -149,6 +149,11 @@ export function actorFromToken(payload) {
     customerId: payload.customer_id ?? null,
     role: payload.role,
     phone: payload.phone ?? null,
+    // Set only in the short-lived token Core makes for one chat message.
+    chat: payload.via === "chat" ? {
+      conversationId: payload.conversation_id, messageId: payload.message_id,
+      channel: payload.channel,
+    } : null,
   };
 }
 
@@ -238,7 +243,7 @@ export function businessTimezone(publicConfig) {
 // Opening hours for customer ASAP orders, on when public_config
 // enforce_session_hours is true. The database clock and the restaurant's
 // timezone decide, never the customer's device.
-async function assertOpenNow(q, actor, publicConfig, lines) {
+export async function assertOpenNow(q, actor, publicConfig, lines) {
   if (publicConfig.enforce_session_hours !== true) return;
   const open = await q(
     `SELECT s.id FROM restaurent.menu_session s,
@@ -455,6 +460,46 @@ async function consumeOtpCommitted(db, tenantId, phoneE164, code, purposes = ["l
   return outcome.email ?? null;
 }
 
+// Who is this verified phone number at this restaurant? Staff first, then a
+// known customer, otherwise a new customer record.
+export async function identityByPhone(db, tenantId, phoneE164, { email = null, name = null } = {}) {
+  const claims = { tenantId: tenantId, role: "preauth", phoneE164 };
+  const known = await db.withClaims(claims, async (q) => {
+    const members = await q(
+      "SELECT * FROM restaurent_app.resolve_membership_by_phone($1, $2)", [tenantId, phoneE164]);
+    if (members.length) {
+      const m = members[0];
+      return {
+        role: m.role, actorId: m.membership_id, branchId: m.branch_id,
+        userId: m.user_id, customerId: null,
+      };
+    }
+    const customers = await q(
+      "SELECT * FROM restaurent_app.resolve_customer_by_phone($1, $2)", [tenantId, phoneE164]);
+    if (customers.length) {
+      return {
+        role: "customer", actorId: customers[0].customer_id, branchId: null,
+        userId: null, customerId: customers[0].customer_id,
+        name: customers[0].display_name ?? null,
+      };
+    }
+    return null; // new customer: registered below, outside this txn
+  });
+  if (known) return known;
+  // Customer row id is generated here so the customer-own INSERT policy
+  // can bind to it (id = app.customer_id claim).
+  const customerId = randomUUID();
+  await db.withClaims(
+    { tenantId, role: "customer", customerId, actorId: customerId },
+    (q) => q(
+      `INSERT INTO restaurent.customer (id, tenant_id, phone_e164, language, email, display_name)
+       VALUES ($1,$2,$3,'te',$4,$5)`,
+      [customerId, tenantId, phoneE164, email, name],
+    ),
+  );
+  return { role: "customer", actorId: customerId, branchId: null, userId: null, customerId };
+}
+
 export async function otpVerify(db, input = {}) {
   const phoneE164 = normalizePhone(input.phone);
   // Web sends {phone, otp, tenantSlug}; Android {phone, otp, code,
@@ -476,42 +521,7 @@ export async function otpVerify(db, input = {}) {
       pending.device_installation_id, phoneE164, email);
   }
   const email = await consumeOtpCommitted(db, tenant.tenantId, phoneE164, code, ["login"]);
-  const claims = { tenantId: tenant.tenantId, role: "preauth", phoneE164 };
-  let identity = await db.withClaims(claims, async (q) => {
-    const members = await q(
-      "SELECT * FROM restaurent_app.resolve_membership_by_phone($1, $2)", [tenant.tenantId, phoneE164]);
-    if (members.length) {
-      const m = members[0];
-      return {
-        role: m.role, actorId: m.membership_id, branchId: m.branch_id,
-        userId: m.user_id, customerId: null,
-      };
-    }
-    const customers = await q(
-      "SELECT * FROM restaurent_app.resolve_customer_by_phone($1, $2)", [tenant.tenantId, phoneE164]);
-    if (customers.length) {
-      return {
-        role: "customer", actorId: customers[0].customer_id, branchId: null,
-        userId: null, customerId: customers[0].customer_id,
-        name: customers[0].display_name ?? null,
-      };
-    }
-    return null; // new customer: self-register below, outside this txn
-  });
-  if (!identity) {
-    // Customer row id is generated here so the customer-own INSERT policy
-    // can bind to it (id = app.customer_id claim).
-    const customerId = randomUUID();
-    await db.withClaims(
-      { tenantId: tenant.tenantId, role: "customer", customerId, actorId: customerId },
-      (q) => q(
-        `INSERT INTO restaurent.customer (id, tenant_id, phone_e164, language, email)
-         VALUES ($1,$2,$3,'te',$4)`,
-        [customerId, tenant.tenantId, phoneE164, email],
-      ),
-    );
-    identity = { role: "customer", actorId: customerId, branchId: null, userId: null, customerId };
-  }
+  const identity = await identityByPhone(db, tenant.tenantId, phoneE164, { email });
   const { token, expiresAt } = signToken({
     tenant_id: tenant.tenantId, tenant_slug: tenant.slug,
     branch_id: identity.branchId, actor_id: identity.actorId,
@@ -656,7 +666,7 @@ export async function withActor(db, actor, fn) {
   }
 }
 
-async function guestActor(db, input) {
+export async function guestActor(db, input) {
   const tenant = await resolveTenant(db, input.tenantSlug ?? input.tenant_slug);
   return { tenantId: tenant.tenantId, tenantSlug: tenant.slug, branchId: null, actorId: null, role: "guest" };
 }
@@ -932,7 +942,7 @@ export async function cartQuote(db, actor, input = {}) {
   });
 }
 
-async function ensureBranch(db, actor, input = {}) {
+export async function ensureBranch(db, actor, input = {}) {
   assertPlainObject(input, "input");
   const requestedRaw = input.branchId ?? input.branch_id ?? null;
   const requested = requestedRaw === null || requestedRaw === ""
@@ -959,7 +969,7 @@ async function ensureBranch(db, actor, input = {}) {
   return { ...actor, branchId };
 }
 
-function stableStringify(value) {
+export function stableStringify(value) {
   if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
   const keys = Object.keys(value).filter((k) => value[k] !== undefined).sort();
@@ -1183,7 +1193,9 @@ export async function orderPlace(db, actor, input = {}) {
     }
 
     const { quote, snapshots, orderType, config, pricing } = await priceCart(q, effective, input);
-    if (effective.role === "customer") assertModule(config.public, "web_ordering");
+    if (effective.role === "customer") {
+      assertModule(config.public, effective.chat ? "chat_ordering" : "web_ordering");
+    }
     if (manual) assertModule(config.public, "manual_orders");
     if (slotIdInput) assertModule(config.public, "scheduled_orders");
     else if (effective.role === "customer") {
@@ -2003,6 +2015,14 @@ export async function dailySales(db, actor, input = {}) {
         GROUP BY method ORDER BY method`,
       [actor.tenantId, day, tz],
     );
+    const items = await q(
+      `SELECT i.item_name_snapshot AS name, sum(i.qty)::int AS qty
+         FROM restaurent.order_item i JOIN restaurent.orders o ON o.id = i.order_id
+        WHERE o.tenant_id = $1 AND o.created_at >= ($2::date::timestamp AT TIME ZONE $3)
+          AND o.created_at < (($2::date + 1)::timestamp AT TIME ZONE $3)
+          AND o.state NOT IN ('cancelled','rejected','void')
+        GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 5`,
+      [actor.tenantId, day, tz]);
     const live = orders.filter((o) => !["cancelled", "rejected", "void"].includes(o.state));
     return {
       date: day,
@@ -2013,6 +2033,7 @@ export async function dailySales(db, actor, input = {}) {
       byMethod: payments.map((p) => ({
         method: p.method, payments: p.payments, collectedPaise: num(p.collected_paise),
       })),
+      topItems: items,
     };
   });
 }
@@ -2115,7 +2136,12 @@ const DELIVERY_FIELDS = {
 const GST_FIELDS = { enabled: boolField("enabled") };
 // Modules that exist today. PA Connector is plan-gated and set up by us.
 const MODULE_FIELDS = Object.fromEntries(
-  ["web_ordering", "manual_orders", "scheduled_orders", "website"].map((m) => [m, boolField(m)]));
+  ["web_ordering", "manual_orders", "scheduled_orders", "chat_ordering", "voice_ordering", "website"].map((m) => [m, boolField(m)]));
+
+// The 9 chat agents. The orchestrator is the router and has no switch.
+const AGENT_FIELDS = Object.fromEntries(
+  ["order", "support", "owner", "kitchen", "delivery", "reports", "inventory", "employee"]
+    .map((a) => [a, boolField(a)]));
 
 function pickConfig(fields, input, label) {
   const out = {};
@@ -2137,10 +2163,11 @@ async function compositionBranch(q, actor) {
 
 export async function configUpdate(db, actor, input = {}) {
   requireRole(actor, ["owner"], "config_update");
-  const { modules, delivery, gst, website, ...rest } = assertPlainObject(input.changes, "changes");
+  const { modules, agents, delivery, gst, website, ...rest } = assertPlainObject(input.changes, "changes");
   const patch = pickConfig(CONFIG_FIELDS, rest, "changes");
   const nested = {
     ...(modules === undefined ? {} : { modules: pickConfig(MODULE_FIELDS, modules, "modules") }),
+    ...(agents === undefined ? {} : { agents: pickConfig(AGENT_FIELDS, agents, "agents") }),
     ...(delivery === undefined ? {} : { delivery: pickConfig(DELIVERY_FIELDS, delivery, "delivery") }),
     ...(gst === undefined ? {} : { gst: pickConfig(GST_FIELDS, gst, "gst") }),
     ...(website === undefined ? {} : { website: pickConfig(WEBSITE_FIELDS, website, "website") }),
@@ -2389,6 +2416,15 @@ export const TOOLS = {
   redeem_activation_code: (db, _actor, input) => redeemActivationCode(db, input),
 };
 
+// Chat tools register themselves here (chat.mjs), which keeps this file free
+// of an import cycle. The gate decides what a chat may do and holds back every
+// change until the person has agreed to it.
+let chatGate = null;
+export function registerChat(tools, gate) {
+  Object.assign(TOOLS, tools);
+  chatGate = gate;
+}
+
 export async function dispatchTool(db, actor, toolName, input = {}) {
   const fn = TOOLS[toolName];
   if (!fn) throw new ApiError("NOT_FOUND", `unknown tool: ${toolName}`, 404);
@@ -2410,5 +2446,6 @@ export async function dispatchTool(db, actor, toolName, input = {}) {
   // (PA connector, manual wrapper), never by tool clients.
   const clean = Object.fromEntries(
     Object.entries(input).filter(([k]) => !k.startsWith("_")));
+  if (actor?.chat) return chatGate(db, actor, toolName, clean);
   return fn(db, actor, clean);
 }

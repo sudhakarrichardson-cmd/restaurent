@@ -8,8 +8,9 @@
 //                                     (guest tools also accept tenantSlug)
 //   GET  /api/orders/:id/status       polling status (Bearer token)
 //   POST /pa/inbound                  PA Connector (HMAC, docs/pa-connector.md)
-//   POST /mcp                         501 — MCP transport is a later phase;
-//                                     tools are served over /api/tools now
+//   POST /channel/:action             chat gateway (HMAC, chat.mjs)
+//   POST /mcp                         MCP for the chat agents (mcp.mjs);
+//                                     takes a chat token only
 //
 // Every response uses the envelope { ok, data } | { ok, error: { code,
 // message, details? } }. Tenant/role always come from the signed token
@@ -32,6 +33,8 @@ import {
   otpRequest, otpVerify, redeemActivationCode,
 } from "./tools.mjs";
 import { paInbound } from "./pa-connector.mjs";
+import { channelCall } from "./chat.mjs";
+import { chatActor, handleMcp } from "./mcp.mjs";
 
 function log(level, msg, extra = {}) {
   console.log(JSON.stringify({ ts: new Date().toISOString(), level, service: "core-mcp", msg, ...extra }));
@@ -178,15 +181,21 @@ export function createCoreServer(options = {}) {
           service: "core-mcp", phase: "vertical-slice",
           endpoints: ["/health", "POST /api/auth/otp/request", "POST /api/auth/otp/verify",
             "POST /api/auth/activation/redeem", "POST /api/tools/:tool",
-            "GET /api/orders/:id/status", "POST /pa/inbound"],
+            "GET /api/orders/:id/status", "POST /pa/inbound", "POST /channel/:action", "POST /mcp"],
           tools: Object.keys(TOOLS),
         });
       }
-      if (req.method === "POST" && url.pathname === "/mcp") {
-        return sendJson(req, res, 501, {
-          jsonrpc: "2.0", id: null,
-          error: { code: -32601, message: "MCP transport not implemented yet; use POST /api/tools/:tool" },
-        });
+      if (url.pathname === "/mcp") {
+        if (req.method !== "POST") throw new ApiError("NOT_FOUND", "MCP is POST only here", 405);
+        const actor = chatActor(req);
+        return await handleMcp(await getDb(), actor, req, res, await readBody(req));
+      }
+      const channelMatch = url.pathname.match(/^\/channel\/([a-z]+)$/);
+      if (req.method === "POST" && channelMatch) {
+        // No per-address limit: every chat arrives from the one gateway,
+        // which limits each sender.
+        return ok(req, res, await channelCall(await getDb(), {
+          action: channelMatch[1], headers: req.headers, rawBody: await readRawBody(req) }));
       }
 
       const address = clientAddress(req);

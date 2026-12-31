@@ -82,6 +82,8 @@ jobs:
         run: |
           npm run -s dev:core &
           npm run -s dev:web &
+          npm run -s dev:chat &
+          curl -sf --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8788/health
           curl -sf --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8787/health
           curl -sf --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8080/r/demo-dosa-house > /dev/null
 
