@@ -199,7 +199,9 @@ export const DEFAULT_DISCOUNT_POLICY = Object.freeze({
 function resolveDiscount(discount, subtotalPaise, policy) {
   if (!discount) return { amount_paise: 0, actor_role: null, reason: null };
   const { actor_role, reason } = discount;
-  if (actor_role !== 'owner' && actor_role !== 'manager') {
+  // 'add_on': Core has already checked who may give it (staff limits and
+  // approval codes, coupons, points) and says in parts what it is made of.
+  if (actor_role !== 'owner' && actor_role !== 'manager' && actor_role !== 'add_on') {
     fail('FORBIDDEN_SCOPE', `role ${actor_role ?? '(none)'} may not apply a discount; owner/manager only`);
   }
   if (!reason || typeof reason !== 'string' || reason.trim() === '') {
@@ -220,6 +222,7 @@ function resolveDiscount(discount, subtotalPaise, policy) {
   if (amount > subtotalPaise) {
     fail('DISCOUNT_EXCEEDS_SUBTOTAL', `discount ${amount} exceeds subtotal ${subtotalPaise}`);
   }
+  if (actor_role === 'add_on') return { amount_paise: amount, actor_role, reason, parts: discount.parts ?? [] };
   const capBp = actor_role === 'owner' ? policy.owner_max_percent_bp : policy.manager_max_percent_bp;
   const capByPercent = roundHalfUpDiv(subtotalPaise * capBp, 10000);
   let cap = capByPercent;
@@ -241,7 +244,7 @@ function resolveDiscount(discount, subtotalPaise, policy) {
  *     // unit_price_paise is GST-inclusive unless gst.prices_include_tax === false
  *   discount?: { amount_paise? | percent_bp?, actor_role, reason },
  *   discount_policy?: overrides for DEFAULT_DISCOUNT_POLICY,
- *   order_type: 'delivery' | 'takeaway',
+ *   order_type: 'delivery' | 'takeaway' | 'dine_in',
  *   delivery?: { distance_km, config }        // required for delivery
  *   gst?: { enabled = true, prices_include_tax = true,
  *           supply_type = 'intra_state', delivery_rate_bp = 500 },
@@ -321,10 +324,11 @@ export function quoteCart(input) {
   const merchandiseGross = lines.reduce((a, l) => a + l.line_total_paise, 0);
   const merchandiseBeforeDiscountGross = subtotalGross;
 
-  // 4. Minimum order: post-discount merchandise gross, excl. delivery.
+  // 4. Minimum order: post-discount merchandise gross, excl. delivery. A
+  //    coupon or points do not push an order below the minimum.
   if (input.minimum_order_paise !== undefined && input.minimum_order_paise !== null) {
     assertNonNegativePaise(input.minimum_order_paise, 'minimum_order_paise');
-    if (merchandiseGross < input.minimum_order_paise) {
+    if ((discount.parts ? subtotalGross : merchandiseGross) < input.minimum_order_paise) {
       fail('MIN_ORDER_NOT_MET', `the smallest order is Rs.${input.minimum_order_paise / 100}; your items come to Rs.${merchandiseGross / 100}`);
     }
   }
@@ -355,8 +359,8 @@ export function quoteCart(input) {
       igst_paise: tax.igst_paise,
       total_paise: tax.gross_paise,
     };
-  } else if (input.order_type !== 'takeaway') {
-    fail('VALIDATION_ERROR', `order_type must be delivery or takeaway, got ${input.order_type}`);
+  } else if (input.order_type !== 'takeaway' && input.order_type !== 'dine_in') {
+    fail('VALIDATION_ERROR', `order_type must be delivery, takeaway or dine_in, got ${input.order_type}`);
   }
 
   const sum = (key) => lines.reduce((a, l) => a + l[key], 0) + (delivery ? delivery[key] ?? 0 : 0);
@@ -371,6 +375,7 @@ export function quoteCart(input) {
       amount_paise: discount.amount_paise,
       actor_role: discount.actor_role,
       reason: discount.reason,
+      ...(discount.parts ? { parts: discount.parts } : {}),
     },
     merchandise_total_paise: merchandiseGross,
     delivery,

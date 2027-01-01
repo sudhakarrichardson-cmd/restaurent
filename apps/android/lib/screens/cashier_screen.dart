@@ -132,20 +132,14 @@ class _CashierScreenState extends State<CashierScreen> {
         if (mounted) await printKot(context, widget.session, kot);
         return null;
       case OrderAction.printBill:
-        final bill = BillDocument.fromQueueOrder(o,
-            tenantName: widget.session.tenantName);
-        await printOrPreview(context,
-            session: widget.session,
-            title: 'Bill ${o.orderNumber}',
-            previewText: bill.toText(),
-            print: () => widget.session.printer.printBytes(bill.toBytes(),
-                address: widget.session.settings.printerAddress));
+        await printBill(context, widget.session, o);
         return null;
     }
   }
 
   Future<bool> _collect(QueueOrder o) async {
-    final method = await askPaymentMethod(context, o.collectAmountPaise);
+    final method = await askPaymentMethod(context, widget.session,
+        o.collectAmountPaise, 'Order ${o.orderNumber}');
     if (method == null) return false;
     await widget.session.api
         .paymentRecord(o.orderId, o.collectAmountPaise, method);
@@ -292,6 +286,19 @@ class _CashierScreenState extends State<CashierScreen> {
       ),
     );
   }
+}
+
+/// Used by the cashier and table screens.
+Future<void> printBill(
+    BuildContext context, AppSession session, QueueOrder o) async {
+  final bill = BillDocument.fromQueueOrder(o,
+      tenantName: session.tenantName, config: session.tenantConfig);
+  await printOrPreview(context,
+      session: session,
+      title: 'Bill ${o.orderNumber}',
+      previewText: bill.toText(),
+      print: () => session.printer.printBytes(bill.toBytes(),
+          address: session.settings.printerAddress));
 }
 
 /// Used by the cashier and kitchen screens.

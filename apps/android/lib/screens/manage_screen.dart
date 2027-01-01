@@ -4,7 +4,10 @@ import '../api/models.dart';
 import '../state/app_session.dart';
 import '../theme/ruchi_theme.dart';
 import '../widgets/common.dart';
+import 'addons_screen.dart';
 import 'bookings_screen.dart';
+import 'counter_screen.dart';
+import 'offers_screen.dart';
 import 'offline_screen.dart';
 import 'refunds_screen.dart';
 import 'reports_screen.dart';
@@ -41,6 +44,25 @@ class ManageScreen extends StatelessWidget {
           ),
         );
     final entries = [
+      if (front && on('pause_orders') && !session.tenantConfig!.isPaused)
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.pause_circle),
+            title: const Text('Pause online orders'),
+            subtitle: const Text('Counter and phone orders go on'),
+            onTap: () => pauseOrders(context, session),
+          ),
+        ),
+      if (front && on('day_close'))
+        entry(Icons.point_of_sale, 'Cash drawer', 'Open, count and close the day',
+            CashDayScreen(session: session)),
+      if (runs && on('discounts'))
+        entry(Icons.percent, 'Approve a discount',
+            'A code for one bigger discount',
+            ApproveDiscountScreen(session: session)),
+      if (front && on('loyalty'))
+        entry(Icons.stars, 'Points', 'What a regular guest has collected',
+            PointsScreen(session: session)),
       if (front && on('table_reservations'))
         entry(Icons.table_restaurant, 'Table bookings',
             'Answer requests, seat guests', BookingsScreen(session: session),
@@ -70,13 +92,23 @@ class ManageScreen extends StatelessWidget {
           entry(Icons.bar_chart, 'Reports',
               session.isOwner ? 'Sales, GST, margin, stock' : 'Stock',
               ReportsScreen(session: session)),
-        if (on('table_reservations'))
-          entry(Icons.chair, 'Tables', 'Names and seats',
+        if (on('table_reservations') || on('dine_in'))
+          entry(Icons.chair, 'Set up tables',
+              on('dine_in') ? 'Names, seats and QR codes' : 'Names and seats',
               TablesScreen(session: session)),
         entry(Icons.group, 'Staff', 'Invite people, switch access off',
             StaffScreen(session: session)),
       ],
       if (session.isOwner) ...[
+        if (on('price_rules'))
+          entry(Icons.schedule, 'Happy hours', 'Lower prices at set times',
+              HappyHoursScreen(session: session)),
+        if (on('coupons'))
+          entry(Icons.local_offer, 'Coupons', 'Codes for guests',
+              CouponsScreen(session: session)),
+        entry(Icons.extension, 'Add-ons',
+            'Tables, discounts, happy hours, points and more, on or off',
+            AddOnsScreen(session: session)),
         entry(Icons.tune, 'Restaurant settings',
             'Order types, payment, delivery, modules',
             RestaurantSettingsScreen(session: session)),

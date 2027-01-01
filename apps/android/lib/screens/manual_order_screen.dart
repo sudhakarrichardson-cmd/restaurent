@@ -7,7 +7,13 @@ import '../api/models.dart';
 import '../offline/money.dart';
 import '../offline/offline_desk.dart';
 import '../state/app_session.dart';
+import '../theme/ruchi_theme.dart';
+import '../printer/receipts.dart';
 import '../widgets/common.dart';
+import '../widgets/dishes.dart';
+import '../widgets/extras.dart';
+import '../widgets/ops.dart';
+import '../widgets/qr_view.dart';
 import 'offline_screen.dart';
 
 /// Manual phone/walk-in order entry (owner/manager/cashier only — the tab
@@ -28,12 +34,6 @@ class ManualOrderScreen extends StatefulWidget {
   State<ManualOrderScreen> createState() => _ManualOrderScreenState();
 }
 
-class _Line {
-  int qty = 0;
-  String? variantId;
-  final Set<String> addonIds = {};
-}
-
 class _ManualOrderScreenState extends State<ManualOrderScreen> {
   final _name = TextEditingController();
   final _phone = TextEditingController();
@@ -50,8 +50,14 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
   String? _branchId;
   List<MenuItem> _items = const [];
   List<SlotOption> _slots = const [];
-  final Map<String, _Line> _lines = {};
+  final _basket = Basket();
+  final _add = Extras();
   int? _quoteTotalPaise;
+
+  /// The server's last answer: the quote, points and what is not allowed.
+  Json _answer = const {};
+  int _asked = 0;
+  Timer? _typing;
   bool _loading = true;
 
   /// Shown from the copy on this phone, because the server is not reachable.
@@ -68,6 +74,7 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
 
   @override
   void dispose() {
+    _typing?.cancel();
     for (final c in [_name, _phone, _line1, _area, _pincode, _note]) {
       c.dispose();
     }
@@ -141,35 +148,41 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
     }
   }
 
-  List<Json> _payloadLines() => [
-        for (final item in _items)
-          if ((_lines[item.id]?.qty ?? 0) > 0)
-            {
-              'itemId': item.id,
-              'qty': _lines[item.id]!.qty,
-              if (_lines[item.id]!.variantId != null)
-                'variantId': _lines[item.id]!.variantId,
-              if (_lines[item.id]!.addonIds.isNotEmpty)
-                'addonIds': _lines[item.id]!.addonIds.toList(),
-            },
-      ];
+  List<Json> _payloadLines() => _basket.payload(_items);
+
+  /// The phone number decides points and limits on a coupon.
+  Json get _extras => _offline
+      ? const {}
+      : {..._add.toJson(), if (_phoneOk) 'customerPhone': _phone.text.trim()};
+  bool get _phoneOk => _phone.text.trim().length >= 10;
 
   Future<void> _refreshQuote() async {
     final lines = _payloadLines();
-    if (lines.isEmpty) {
-      setState(() => _quoteTotalPaise = null);
+    final mine = ++_asked;
+    if (lines.isEmpty || _basket.missing(_items) != null) {
+      setState(() {
+        _quoteTotalPaise = null;
+        _answer = const {};
+      });
       return;
     }
     try {
-      final total = await widget.session.api.cartQuoteTotalPaise(
+      final answer = await widget.session.api.cartQuote(
           lines: lines,
           orderType: _orderType,
-          branchId: _effectiveBranchId);
-      if (mounted) {
-        setState(() {
-          _quoteTotalPaise = total;
-          _offline = false;
-        });
+          branchId: _effectiveBranchId,
+          extras: _extras);
+      // A slower, older answer must not replace a newer one.
+      if (!mounted || mine != _asked) return;
+      setState(() {
+        _answer = answer;
+        _quoteTotalPaise = answer.object('quote').whole('grand_total_paise');
+        _offline = false;
+      });
+      final problem = answer.maybe('couponError');
+      if (problem != null) {
+        setState(() => _add.coupon = null);
+        showError(context, problem);
       }
     } on ApiException catch (e) {
       final desk = widget.session.offline;
@@ -179,6 +192,7 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
           if (mounted) {
             setState(() {
               _quoteTotalPaise = q['grand_total_paise'] as int;
+              _answer = const {};
               _offline = true;
               _slotId = null;
             });
@@ -191,6 +205,12 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
       if (mounted) showError(context, e);
     }
   }
+
+  /// Shown while the customer pays at the counter.
+  String? get _upi => !_collected || _paymentChoice != 'upi' || _offline
+      ? null
+      : upiLink(widget.session.tenantConfig, _quoteTotalPaise ?? 0,
+          widget.session.tenantName);
 
   String get _paymentMethod => _orderType == 'delivery'
       ? (_paymentChoice == 'upi' ? 'upi_on_delivery' : 'cash_on_delivery')
@@ -207,6 +227,11 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
     }
     if (lines.isEmpty) {
       showError(context, 'Add at least one item.');
+      return;
+    }
+    final missing = _basket.missing(_items);
+    if (missing != null) {
+      showError(context, missing);
       return;
     }
     if (_orderType == 'delivery' && _line1.text.trim().isEmpty) {
@@ -239,6 +264,7 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
         slotId: _slotId,
         paymentCollectedMethod: _collected ? _paymentChoice : null,
         note: _note.text.trim(),
+        extras: _add.toJson(),
       );
       if (!mounted) return;
       showInfo(context,
@@ -259,6 +285,13 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
         }
         return;
       }
+      if (!_add.isEmpty) {
+        if (mounted) {
+          showInfo(context, 'No internet. Discounts, coupons and points need '
+              'the internet; remove them or try again.');
+        }
+        return;
+      }
       await _keep(desk, lines, address);
     } catch (e) {
       // Keep _idempotencyKey: retrying this entry must not duplicate.
@@ -271,7 +304,9 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
   /// Fresh form + fresh idempotency key for the next entry.
   void _fresh() => setState(() {
         _idempotencyKey = newUuid();
-        _lines.clear();
+        _basket.clear();
+        _add.clear();
+        _answer = const {};
         _quoteTotalPaise = null;
         _collected = false;
         _slotId = null;
@@ -381,6 +416,14 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
         TextField(
           controller: _phone,
           keyboardType: TextInputType.phone,
+          onChanged: !Extras.any(widget.session)
+              ? null
+              : (_) {
+                  _typing?.cancel();
+                  _typing = Timer(const Duration(milliseconds: 600), () {
+                    if (_basket.dishes > 0) _refreshQuote();
+                  });
+                },
           decoration: InputDecoration(
               labelText: _customerRequired
                   ? 'Customer phone'
@@ -431,7 +474,11 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
         ),
         const SizedBox(height: 16),
         Text('Items', style: Theme.of(context).textTheme.titleMedium),
-        for (final item in _items) _itemRow(item),
+        for (final item in _items)
+          DishCard(item, _basket, () {
+            setState(() {});
+            _refreshQuote();
+          }),
         const SizedBox(height: 16),
         SegmentedButton<String>(
           segments: const [
@@ -452,7 +499,28 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
           decoration:
               const InputDecoration(labelText: 'Note for kitchen (optional)'),
         ),
+        if (Extras.any(widget.session) && _basket.dishes > 0)
+          ExtrasBox(
+              session: widget.session,
+              extras: _add,
+              answer: _answer,
+              onChanged: () {
+                setState(() {});
+                _refreshQuote();
+              }),
         const SizedBox(height: 16),
+        if (_basket.missing(_items) case final String missing)
+          Text(missing, style: const TextStyle(color: RuchiTokens.danger)),
+        if (_answer.object('quote').object('discount').whole('amount_paise') > 0)
+          QuoteLines(_answer.object('quote')),
+        if (_upi case final String upi)
+          Center(
+            child: Column(children: [
+              QrView(upi, label: 'UPI QR code'),
+              const Text('The customer scans this and pays the exact amount.'),
+              const SizedBox(height: 12),
+            ]),
+          ),
         if (_quoteTotalPaise != null)
           Text('Bill (${_offline ? 'no internet' : 'server quote'}): ${formatPaise(_quoteTotalPaise!)}',
               style: Theme.of(context).textTheme.titleMedium),
@@ -462,74 +530,6 @@ class _ManualOrderScreenState extends State<ManualOrderScreen> {
           child: Text(_placing ? 'Placing…' : 'Place manual order'),
         ),
       ],
-    );
-  }
-
-  Widget _itemRow(MenuItem item) {
-    final line = _lines.putIfAbsent(item.id, _Line.new);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(
-                child: Text('${item.name} · ${formatPaise(item.pricePaise)}')),
-            IconButton(
-              icon: const Icon(Icons.remove_circle_outline),
-              onPressed: line.qty == 0
-                  ? null
-                  : () {
-                      setState(() => line.qty--);
-                      _refreshQuote();
-                    },
-            ),
-            Text('${line.qty}'),
-            IconButton(
-              icon: const Icon(Icons.add_circle_outline),
-              onPressed: () {
-                setState(() => line.qty++);
-                _refreshQuote();
-              },
-            ),
-          ]),
-          if (line.qty > 0 && item.variants.isNotEmpty)
-            DropdownButtonFormField<String?>(
-              isExpanded: true,
-              initialValue: line.variantId,
-              decoration: const InputDecoration(labelText: 'Variant'),
-              items: [
-                const DropdownMenuItem(value: null, child: Text('Regular')),
-                for (final v in item.variants.where((v) => v.isAvailable))
-                  DropdownMenuItem(
-                    value: v.id,
-                    child: Text('${v.name} · ${formatPaise(v.pricePaise)}'),
-                  ),
-              ],
-              onChanged: (v) {
-                setState(() => line.variantId = v);
-                _refreshQuote();
-              },
-            ),
-          if (line.qty > 0)
-            for (final a in item.addons.where((a) => a.isAvailable))
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: Text('${a.name} · ${formatPaise(a.pricePaise)}'),
-                value: line.addonIds.contains(a.id),
-                onChanged: (v) {
-                  setState(() {
-                    if (v ?? false) {
-                      line.addonIds.add(a.id);
-                    } else {
-                      line.addonIds.remove(a.id);
-                    }
-                  });
-                  _refreshQuote();
-                },
-              ),
-        ]),
-      ),
     );
   }
 }

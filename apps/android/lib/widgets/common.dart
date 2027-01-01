@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../api/api_client.dart';
 import '../api/models.dart';
 import '../printer/printer_transport.dart';
+import '../printer/receipts.dart';
 import '../state/app_session.dart';
 import '../theme/ruchi_theme.dart';
+import 'qr_view.dart';
 
 class StatusChip extends StatelessWidget {
   const StatusChip(this.state, {super.key});
@@ -257,12 +259,25 @@ Future<String?> askText(BuildContext context,
 }
 
 /// Cash or UPI, for the full amount still due. Null when backed out.
-Future<String?> askPaymentMethod(BuildContext context, int duePaise) =>
-    showDialog<String>(
+/// With the UPI QR add-on the customer scans the exact amount. No bank tells
+/// us that the money came, so a person looks before pressing UPI.
+Future<String?> askPaymentMethod(
+    BuildContext context, AppSession session, int duePaise, String reference) {
+  final upi = upiLink(session.tenantConfig, duePaise, reference);
+  return showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
         title: Text('Collected ${formatPaise(duePaise)}?'),
-        content: const Text('Choose how the customer paid.'),
+        content: upi == null
+            ? const Text('Choose how the customer paid.')
+            : SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  QrView(upi, label: 'UPI QR code for ${formatPaise(duePaise)}'),
+                  const SizedBox(height: 12),
+                  const Text('The customer scans this with any UPI app. Press '
+                      'UPI only when you see the money in your own UPI app.'),
+                ]),
+              ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(c), child: const Text('Back')),
@@ -274,6 +289,7 @@ Future<String?> askPaymentMethod(BuildContext context, int duePaise) =>
         ],
       ),
     );
+}
 
 /// Print-or-preview: real Bluetooth when an address is configured, else a
 /// preview dialog (fake transport) so layout is verifiable without hardware.

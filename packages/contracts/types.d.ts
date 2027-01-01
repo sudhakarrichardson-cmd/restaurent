@@ -11,7 +11,8 @@ export type PhoneE164 = string;
 export type Currency = 'INR';
 export type Role = 'owner' | 'manager' | 'cashier' | 'chef' | 'delivery' | 'customer' | 'system';
 export type SessionName = 'breakfast' | 'lunch' | 'snacks' | 'dinner';
-export type OrderType = 'delivery' | 'takeaway';
+/** 'dine_in' is the bill of a table (add-on); only dine-in.mjs creates it. */
+export type OrderType = 'delivery' | 'takeaway' | 'dine_in';
 export type Channel = 'web' | 'whatsapp' | 'telegram' | 'counter' | 'phone' | 'android_app';
 export type PaymentMethod = 'cash' | 'upi' | 'online';
 export type PaymentMode = 'cash_on_delivery' | 'upi_on_delivery' | 'online_now' | 'pay_at_counter';
@@ -27,6 +28,7 @@ export type PaymentState =
 
 export type ErrorCode =
   | 'VALIDATION_ERROR' | 'UNAUTHENTICATED' | 'FORBIDDEN_SCOPE' | 'TENANT_MISMATCH'
+  | 'CHOICE_REQUIRED' | 'APPROVAL_NEEDED' | 'APPROVAL_INVALID' | 'COUPON_INVALID' | 'ORDERS_PAUSED'
   | 'MODULE_DISABLED' | 'NOT_FOUND' | 'STATE_CONFLICT' | 'OUT_OF_STOCK'
   | 'OUTSIDE_DELIVERY_AREA' | 'MIN_ORDER_NOT_MET' | 'SESSION_CLOSED' | 'SLOT_FULL'
   | 'SLOT_CLOSED' | 'PRICE_CHANGED' | 'PRINTER_UNAVAILABLE' | 'PAYMENT_FAILED'

@@ -34,7 +34,9 @@ class KotAutoPrinter extends ChangeNotifier {
       if (_session.settings.printerAddress.isEmpty) {
         throw PrinterUnavailable('Choose a printer first.');
       }
-      remember((await _session.api.kotList()).map((o) => o.orderId));
+      final board = await _session.api.kitchenBoard();
+      remember(board.orders.map((o) => o.orderId));
+      remember(board.cancelled.map((d) => d.id));
     }
     _enabled = on;
     problem = null;
@@ -49,13 +51,13 @@ class KotAutoPrinter extends ChangeNotifier {
     }
     _busy = true;
     try {
-      final List<KotOrder> orders;
+      final KitchenBoard board;
       try {
-        orders = await _session.api.kotList();
+        board = await _session.api.kitchenBoard();
       } catch (_) {
         return; // Offline: the screens show that; try again next time.
       }
-      for (final order in orders) {
+      for (final order in board.orders) {
         if (order.state == 'ready' || order.alreadyPrinted ||
             _printed.contains(order.orderId)) {
           continue;
@@ -63,6 +65,13 @@ class KotAutoPrinter extends ChangeNotifier {
         if (!_enabled) return;
         await printNow(order);
       }
+      final off =
+          board.cancelled.where((d) => !_printed.contains(d.id)).toList();
+      if (off.isEmpty || !_enabled) return;
+      await _session.printer.printBytes(cancelledKotBytes(off),
+          address: _session.settings.printerAddress);
+      remember(off.map((d) => d.id));
+      await _session.save();
     } on PrinterUnavailable catch (e) {
       problem = e.message;
       notifyListeners();

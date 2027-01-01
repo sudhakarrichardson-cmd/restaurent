@@ -9,7 +9,14 @@ enum ReceiptAlign { left, center, right }
 
 class ReceiptLine {
   const ReceiptLine(this.text,
-      {this.align = ReceiptAlign.left, this.bold = false, this.big = false});
+      {this.align = ReceiptAlign.left, this.bold = false, this.big = false})
+      : qr = null;
+
+  /// A QR code that the printer draws itself. [text] stands for it in the
+  /// preview and is not printed.
+  const ReceiptLine.qr(String this.qr, this.text)
+      : align = ReceiptAlign.center, bold = false, big = false;
+  final String? qr;
   final String text;
   final ReceiptAlign align;
   final bool bold;
@@ -30,6 +37,7 @@ class EscPosBuilder {
   }
 
   EscPosBuilder line(ReceiptLine l) {
+    if (l.qr != null) return qrCode(l.qr!);
     _bytes.addAll([esc, 0x61, l.align.index]); // ESC a n alignment
     _bytes.addAll([esc, 0x45, l.bold ? 1 : 0]); // ESC E bold
     _bytes.addAll([gs, 0x21, l.big ? 0x11 : 0x00]); // GS ! size
@@ -37,6 +45,23 @@ class EscPosBuilder {
     _bytes.add(0x0A);
     // Reset size/bold so the next line never inherits them.
     _bytes.addAll([gs, 0x21, 0x00, esc, 0x45, 0]);
+    return this;
+  }
+
+  /// GS ( k: model 2, dots of [size], error correction M, store, print.
+  EscPosBuilder qrCode(String data, {int size = 7}) {
+    void send(int fn, List<int> rest) {
+      final n = rest.length + 2;
+      _bytes.addAll([gs, 0x28, 0x6B, n & 0xFF, n >> 8, 0x31, fn, ...rest]);
+    }
+
+    _bytes.addAll([esc, 0x61, ReceiptAlign.center.index]);
+    send(0x41, [0x32, 0x00]);
+    send(0x43, [size]);
+    send(0x45, [0x31]);
+    send(0x50, [0x30, ...utf8.encode(data)]);
+    send(0x51, [0x30]);
+    _bytes.addAll([0x0A, esc, 0x61, ReceiptAlign.left.index]);
     return this;
   }
 

@@ -170,6 +170,8 @@ const ERRORS = {
   SLOT_FULL: ["ఆ సమయం నిండిపోయింది. వేరే సమయం ఎంచుకోండి.", "That time is full. Please choose another."],
   SLOT_CLOSED: ["ఆ సమయానికి బుకింగ్ అయిపోయింది. వేరే సమయం ఎంచుకోండి.", "That time can no longer be booked. Please choose another."],
   SESSION_CLOSED: ["ఇప్పుడు రెస్టారెంట్ ఆర్డర్లు తీసుకోవడం లేదు. తర్వాతి సమయం ఎంచుకోండి.", "The restaurant is not taking orders right now. Please choose a later time."],
+  ORDERS_PAUSED: ["వంటగది చాలా బిజీగా ఉంది. కొంచెం సేపట్లో మళ్ళీ అడగండి, లేదా తర్వాతి సమయం ఎంచుకోండి.", "The kitchen is very busy right now. Please try again in a little while, or choose a later time."],
+  CHOICE_REQUIRED: ["ఒక ఐటమ్‌కి ఇంకా ఏదో ఎంచుకోవాలి. ఆ ఐటమ్ పేరు మళ్ళీ చెప్పండి.", "One of the dishes still needs a choice. Please name that dish again."],
   MODULE_DISABLED: ["ఇది ఈ రెస్టారెంట్‌లో ఇప్పుడు ఆఫ్‌లో ఉంది.", "This is switched off at this restaurant."],
   STATE_CONFLICT: ["ఇది ఇప్పుడు చేయడం కుదరదు, పరిస్థితి మారింది.", "That is no longer possible; something changed meanwhile."],
   FORBIDDEN_SCOPE: ["దీనికి మీకు అనుమతి లేదు.", "You do not have permission for this."],

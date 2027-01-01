@@ -8,7 +8,7 @@ import { brandColors } from "./brand.js";
 import { ApiError, createCoreClient, configPayload, menuPayload, slotsPayload,
   otpRequestPayload, otpVerifyPayload, cartLines, cartQuotePayload,
   orderPlacePayload, manualOrderPayload, canTakeManualOrders,
-  manualCustomerRequired,
+  manualCustomerRequired, missingChoice, tableOrderPayload,
   paymentMethodFor, paymentChoiceEnabled,
   normConfig, normMenu, normQuote, normSlot, slotsForDate, mealAt, normOrder } from "./core-api.js";
 
@@ -78,6 +78,16 @@ const I18N = {
     payOk:"Pay (test)", payFail:"Let the payment fail", payFailed:"The payment did not go through. You can try again.",
     paid:"Paid online", refundPending:(x)=>`${x} is on its way back to you`, refundDone:(x)=>`${x} was given back`,
     creditNote:"Credit note",
+    choose:(n,a,b)=>`${n}: choose ${a === b ? a : a ? `${a} to ${b}` : `up to ${b}`}`, chooseMissing:(n)=>`Please choose: ${n}`,
+    happyHour:(n,p,u)=>`${n}: ${p}% off until ${u}`,
+    coupon:"Coupon code", apply:"Apply", points:"Points", usePoints:(n,x)=>`Use ${n} points (${x} off)`,
+    havePoints:(n)=>`You have ${n} points`, myPoints:(n)=>`${n} points`,
+    pausedNote:(x)=>`The kitchen is very busy. We take new orders again at ${x}.`, pausedLater:"You can still order for a later time.",
+    tableTitle:(x)=>`You are at table ${x}`, tableWhy:"Choose your food and send it. The staff confirm it, and you pay at the end.",
+    tableSend:"Send order", tableSent:"Sent. The staff will confirm it.", tableBad:"This table code is not valid any more. Please ask the staff.",
+    tablePay:"You pay when you leave.", yourName:"Your name (optional)",
+    ticket_requested:"Waiting for the staff", ticket_accepted:"Accepted", ticket_preparing:"Being cooked", ticket_ready:"Ready",
+    ticket_served:"Served", ticket_rejected:"Not possible", ticket_cancelled:"Cancelled",
     sampleOn:"SAMPLE mode on — demo data only.", liveMode:"Live mode.", remove:"Remove",
     decrease:"Decrease quantity", increase:"Increase quantity" },
   te: { skip:"మెనూకు వెళ్ళండి", testMenu:"పరీక్ష పేజీ: మెనూ, ధరలు, సమయాలు, డెలివరీ చార్జీలు నమూనా మాత్రమే.", sampleBanner:"డెమో డేటా — నిజమైన ఆర్డర్ పెట్టబడదు.", tryLive:"లైవ్ ప్రయత్నించండి",
@@ -142,6 +152,16 @@ const I18N = {
     payOk:"చెల్లించు (పరీక్ష)", payFail:"చెల్లింపు విఫలం అవ్వాలి", payFailed:"చెల్లింపు పూర్తి కాలేదు. మళ్లీ ప్రయత్నించవచ్చు.",
     paid:"ఆన్‌లైన్‌లో చెల్లించారు", refundPending:(x)=>`${x} మీకు తిరిగి వస్తోంది`, refundDone:(x)=>`${x} తిరిగి ఇచ్చాం`,
     creditNote:"క్రెడిట్ నోట్",
+    choose:(n,a,b)=>`${n}: ${a === b ? a : a ? `${a} నుంచి ${b}` : `${b} వరకు`} ఎంచుకోండి`, chooseMissing:(n)=>`దయచేసి ఎంచుకోండి: ${n}`,
+    happyHour:(n,p,u)=>`${n}: ${u} వరకు ${p}% తగ్గింపు`,
+    coupon:"కూపన్ కోడ్", apply:"వాడండి", points:"పాయింట్లు", usePoints:(n,x)=>`${n} పాయింట్లు వాడండి (${x} తగ్గుతుంది)`,
+    havePoints:(n)=>`మీ దగ్గర ${n} పాయింట్లు ఉన్నాయి`, myPoints:(n)=>`${n} పాయింట్లు`,
+    pausedNote:(x)=>`వంటగది చాలా బిజీగా ఉంది. ${x} కి మళ్ళీ ఆర్డర్లు తీసుకుంటాం.`, pausedLater:"తర్వాతి సమయానికి ఆర్డర్ పెట్టవచ్చు.",
+    tableTitle:(x)=>`మీరు టేబుల్ ${x} దగ్గర ఉన్నారు`, tableWhy:"కావాల్సినవి ఎంచుకుని పంపండి. సిబ్బంది ఖాయం చేస్తారు, చివర్లో చెల్లించండి.",
+    tableSend:"ఆర్డర్ పంపండి", tableSent:"పంపాం. సిబ్బంది ఖాయం చేస్తారు.", tableBad:"ఈ టేబుల్ కోడ్ ఇప్పుడు పనిచేయదు. దయచేసి సిబ్బందిని అడగండి.",
+    tablePay:"వెళ్ళేటప్పుడు చెల్లించండి.", yourName:"మీ పేరు (ఐచ్ఛికం)",
+    ticket_requested:"సిబ్బంది సమాధానం కోసం", ticket_accepted:"అంగీకరించారు", ticket_preparing:"వండుతున్నారు", ticket_ready:"సిద్ధం",
+    ticket_served:"వడ్డించారు", ticket_rejected:"కుదరలేదు", ticket_cancelled:"రద్దు అయింది",
     sampleOn:"SAMPLE మోడ్ — డెమో డేటా మాత్రమే.", liveMode:"లైవ్ మోడ్.", remove:"తీసేయండి",
     decrease:"పరిమాణం తగ్గించండి", increase:"పరిమాణం పెంచండి" },
 };
@@ -164,6 +184,9 @@ const state = {
   cart: new Map(), // key -> {itemId,variantId,addonIds,qty,name,sub,unitPrice,veg}
   orderType: "delivery", when: "asap", slotDate: null, slot: null, slots: [],
   quote: null, quoteSeq: 0, token: null, customer: null,
+  coupon: "", usePoints: false, offers: [],
+  // Set when the guest came by the code on a table.
+  tableToken: params.get("table"), table: null,
   order: null, pollTimer: null, idempotency: null, placing: false,
 };
 state.token = localStorage.getItem(`pf-token:${state.tenantSlug}`);
@@ -243,6 +266,8 @@ async function loadConfig() {
   renderPaymentOptions();
   $("#bookTableBtn").hidden = !c.tableBooking;
   $("#testMenuNote").hidden = !c.sampleMenu;
+  $("#couponRow").hidden = !c.coupons || !!state.tableToken;
+  renderPaused();
 }
 function renderSiteLink() {
   const a = $("#siteLink");
@@ -267,6 +292,15 @@ function renderOpenState() {
   const banner = $("#closedBanner");
   banner.hidden = open;
   if (!open) banner.textContent = t("closedNote", c.nextSessionLabel || "");
+}
+let pauseTimer;
+const pausedNow = () => Date.parse(state.config?.pausedUntil ?? "") > Date.now() && !state.table;
+function renderPaused() {
+  const on = pausedNow(), until = state.config?.pausedUntil;
+  $("#pausedBanner").hidden = !on;
+  if (on) $("#pausedBanner").textContent = `${t("pausedNote", fmtTime(until))}${state.config.scheduledEnabled ? ` ${t("pausedLater")}` : ""}`;
+  clearTimeout(pauseTimer);
+  if (on) pauseTimer = setTimeout(() => { renderPaused(); updatePlaceButton(); }, Math.min(Date.parse(until) - Date.now() + 500, 2 ** 31 - 1));
 }
 function enabledSessions() {
   // Sessions come from menu_browse (config public.* has none); until the
@@ -300,7 +334,7 @@ async function loadMenu() {
   try {
     const d = await tool("menu_browse", menuPayload(state.tenantSlug, state.session));
     const menu = normMenu(d);
-    state.categories = menu.categories;
+    state.categories = menu.categories; state.offers = menu.offers;
     for (const c of menu.categories) for (const it of c.items) it.imageUrl ??= state.config?.dishPhotos[it.name] ?? null;
     if (menu.sessions.length) {
       state.menuSessions = menu.sessions;
@@ -328,6 +362,8 @@ function cartQtyForItem(itemId) {
   let n = 0; for (const l of state.cart.values()) if (l.itemId === itemId) n += l.qty; return n;
 }
 function renderMenu() {
+  $("#offerBanner").hidden = !state.offers.length;
+  $("#offerBanner").textContent = state.offers.map((o) => t("happyHour", o.name, o.percentBp / 100, fmtTime(o.until))).join(" · ");
   const cats = state.categories.map((c) => ({ ...c, items: visibleItems(c) })).filter((c) => c.items.length);
   $("#categoryChips").innerHTML = cats.map((c) =>
     `<a href="#cat-${esc(c.id)}">${esc(c.name)}</a>`).join("");
@@ -353,6 +389,8 @@ function findItem(id) {
 function itemCard(it) {
   const customisable = it.variants.length || it.addons.length;
   const minPrice = it.variants.length ? Math.min(...it.variants.map((v) => v.price)) : it.price;
+  // During a happy hour: the normal price, struck through, beside the lower one.
+  const list = it.variants.length ? it.variants.find((v) => v.price === minPrice)?.listPrice : it.listPrice;
   const qty = cartQtyForItem(it.id);
   const thumb = it.imageUrl
     ? `<img class="item-thumb" src="${esc(it.imageUrl)}" alt="" loading="lazy" data-initial="${esc(it.name.charAt(0))}">`
@@ -372,7 +410,7 @@ function itemCard(it) {
       <div class="item-name">${markHtml(it.veg)}<span>${esc(it.name)}</span></div>
       ${it.description ? `<p class="item-desc">${esc(it.description)}</p>` : ""}
       <div class="item-foot">
-        <span class="price">${it.variants.length ? `<span class="from">${esc(t("from"))}</span> ` : ""}${esc(inr(minPrice))}</span>
+        <span class="price">${it.variants.length ? `<span class="from">${esc(t("from"))}</span> ` : ""}${list ? `<s class="muted">${esc(inr(list))}</s> ` : ""}${esc(inr(minPrice))}</span>
         ${customisable && it.available ? `<span class="hint">${esc(t("customisable"))}</span>` : ""}
         ${action}
       </div>
@@ -451,11 +489,16 @@ function refreshQuote() {
   quoteTimer = setTimeout(async () => {
     const seq = ++state.quoteSeq;
     try {
-      const d = await tool("cart_quote", cartQuotePayload({ tenantSlug: state.tenantSlug,
-        branchId: state.config?.branchId, lines: cartPayloadLines(), orderType: state.orderType }));
+      const d = state.table
+        ? await tool("table_guest_order", tableOrderPayload({ tenantSlug: state.tenantSlug, table: state.tableToken, lines: cartPayloadLines(), preview: true }))
+        : await tool("cart_quote", cartQuotePayload({ tenantSlug: state.tenantSlug,
+          branchId: state.config?.branchId, lines: cartPayloadLines(), orderType: state.orderType,
+          couponCode: state.config?.coupons ? state.coupon : "", usePoints: state.usePoints }));
       if (seq !== state.quoteSeq) return;
       state.quote = normQuote(d);
       showError($("#quoteError"), "");
+      showError($("#couponError"), state.quote.couponError);
+      if (state.quote.couponError) state.coupon = "";
     } catch (e) {
       if (seq !== state.quoteSeq) return;
       state.quote = null;
@@ -469,8 +512,14 @@ function renderBill() {
   const q = state.quote, local = cartLocalTotal();
   const rows = [];
   const itemTotal = q?.itemTotal ?? local;
-  rows.push([t("itemTotal"), inr(itemTotal)]);
-  if (q?.discount) rows.push([t("discount"), "−" + inr(q.discount)]);
+  // With a discount, first what the dishes cost and then what comes off.
+  rows.push([t("itemTotal"), inr(q?.discount ? q.subtotalBeforeDiscount ?? itemTotal : itemTotal)]);
+  if (q?.discountParts?.length) {
+    for (const p of q.discountParts) rows.push([p.kind === "staff" ? t("discount") : `${t(p.kind)}${p.kind === "coupon" ? ` ${p.label}` : ""}`, "−" + inr(p.amount)]);
+  } else if (q?.discount) rows.push([t("discount"), "−" + inr(q.discount)]);
+  const points = q?.loyalty;
+  $("#pointsRow").hidden = !points || (!points.usable && !state.usePoints);
+  if (points) $("#pointsText").textContent = t("usePoints", points.usable, inr(points.amount));
   const gstEnabled = q?.gstEnabled ?? state.config?.gstEnabled;
   const incl = q?.pricesIncludeTax ?? state.config?.pricesIncludeTax;
   if (gstEnabled !== false) {
@@ -480,7 +529,7 @@ function renderBill() {
     } else if (q?.igst) rows.push([t("igst"), inr(q.igst)]);
     else if (q?.gst) rows.push([`${t("gst")}${incl ? " (" + t("taxesIncluded") + ")" : ""}`, inr(q.gst)]);
   }
-  if (state.orderType === "delivery") {
+  if (state.orderType === "delivery" && !state.table) {
     const dc = q?.deliveryCharge ?? state.config?.deliveryCharge;
     rows.push([t("deliveryCharge"),
       dc === 0 ? `<span class="free">${esc(t("free"))}</span>` : dc !== undefined ? inr(dc) : "—"]);
@@ -495,23 +544,30 @@ function renderBill() {
   const gap = q?.freeDeliveryApplied ? 0
     : freeAbove ? Math.max(0, freeAbove - itemTotal) : undefined;
   const note = $("#freeDeliveryNote"), prog = $("#freeProgress");
-  if (state.orderType === "delivery" && freeAbove) {
+  if (state.orderType === "delivery" && freeAbove && !state.table) {
     prog.hidden = false;
     $("#freeProgressBar").style.width = Math.min(100, (itemTotal / freeAbove) * 100) + "%";
     note.textContent = gap > 0 ? t("addForFree", inr(gap)) : t("freeDelivery");
   } else { prog.hidden = true; note.textContent = ""; }
   const min = state.config?.minOrder;
-  if (state.orderType === "delivery" && min && itemTotal < min)
+  if (state.orderType === "delivery" && !state.table && min && itemTotal < min)
     note.textContent = `${t("minOrder", inr(min))}. ${note.textContent}`;
 }
 function updatePlaceButton() {
   const btn = $("#placeOrderBtn");
   const total = state.quote?.total ?? cartLocalTotal();
-  const off = state.config?.webOrdering === false;
+  if (state.table) {
+    btn.disabled = state.placing || !state.cart.size;
+    btn.textContent = state.placing ? t("placing") : `${t("tableSend")} · ${inr(total)}`;
+    $("#loginHint").textContent = t("tablePay");
+    return;
+  }
+  const off = state.config?.webOrdering === false || (pausedNow() && state.when !== "scheduled");
   btn.disabled = state.placing || !state.cart.size || state.config?.isOpen === false || off;
   btn.textContent = state.placing ? t("placing")
     : `${state.token ? t("placeOrder") : t("loginToOrder")} · ${inr(total)}`;
-  $("#loginHint").textContent = off ? t("orderingOff") : state.token
+  $("#loginHint").textContent = state.config?.webOrdering !== false && off ? t("pausedNote", fmtTime(state.config.pausedUntil))
+    : off ? t("orderingOff") : state.token
     ? t("loggedInAs", state.customer?.phone || state.customer?.name || "")
     : t("otpWhy");
 }
@@ -529,15 +585,21 @@ function openItemDialog(it) {
         <input type="radio" name="variant" value="${esc(v.id)}" ${i === 0 ? "checked" : ""} ${v.available ? "" : "disabled"}>
         <span>${esc(v.name)}</span><span class="price" style="margin-left:auto">${esc(inr(v.price))}</span></label>`).join("")}
       </div>` : ""}
-    ${it.addons.length ? `<div class="option-group"><h3>${esc(t("addOns"))}</h3>
-      ${it.addons.map((a) => `<label class="radio-row">
-        <input type="checkbox" name="addon" value="${esc(a.id)}" ${a.available ? "" : "disabled"}>
+    ${it.choices.map((c) => `<div class="option-group"><h3>${esc(t("choose", c.name, c.min, c.max))}</h3>
+      ${it.addons.filter((a) => a.choiceId === c.id).map((a) => `<label class="radio-row">
+        <input type="${c.min === 1 && c.max === 1 ? "radio" : "checkbox"}" name="${c.min === 1 && c.max === 1 ? `choice-${esc(c.id)}` : "addon"}" data-option value="${esc(a.id)}" ${a.available ? "" : "disabled"}>
+        <span>${esc(a.name)}</span>${a.price ? `<span class="price" style="margin-left:auto">+${esc(inr(a.price))}</span>` : ""}</label>`).join("")}
+      </div>`).join("")}
+    ${it.addons.some((a) => !a.choiceId) ? `<div class="option-group"><h3>${esc(t("addOns"))}</h3>
+      ${it.addons.filter((a) => !a.choiceId).map((a) => `<label class="radio-row">
+        <input type="checkbox" name="addon" data-option value="${esc(a.id)}" ${a.available ? "" : "disabled"}>
         <span>${esc(a.name)}</span><span class="price" style="margin-left:auto">+${esc(inr(a.price))}</span></label>`).join("")}
-      </div>` : ""}`;
+      </div>` : ""}
+    <p id="choiceError" class="error" role="alert" hidden></p>`;
   const update = () => {
     $("#itemQtyOut").textContent = dialogQty;
     const v = it.variants.find((x) => x.id === $("input[name=variant]:checked", body)?.value);
-    const addons = $$("input[name=addon]:checked", body).map((c) => it.addons.find((a) => a.id === c.value)).filter(Boolean);
+    const addons = $$("input[data-option]:checked", body).map((c) => it.addons.find((a) => a.id === c.value)).filter(Boolean);
     const unit = (v ? v.price : it.price) + addons.reduce((s, a) => s + a.price, 0);
     $("#itemAddBtn").textContent = `${t("addToCart")} · ${inr(unit * dialogQty)}`;
   };
@@ -551,7 +613,9 @@ $("#itemForm").addEventListener("submit", (e) => {
   const it = dialogItem; if (!it) return;
   const body = $("#itemDialogBody");
   const v = it.variants.find((x) => x.id === $("input[name=variant]:checked", body)?.value) || null;
-  const addons = $$("input[name=addon]:checked", body).map((c) => it.addons.find((a) => a.id === c.value)).filter(Boolean);
+  const addons = $$("input[data-option]:checked", body).map((c) => it.addons.find((a) => a.id === c.value)).filter(Boolean);
+  const missing = missingChoice(it, addons);
+  if (missing) { showError($("#choiceError"), t("chooseMissing", t("choose", missing.name, missing.min, missing.max))); $("#choiceError").scrollIntoView({ block: "center" }); return; }
   addToCart(it, v, addons, dialogQty);
   $("#itemDialog").close();
   toast(`${it.name} · ${t("addToCart")}`);
@@ -583,7 +647,7 @@ function setOrderType(orderType) {
   if (state.when === "scheduled") loadSlots();
 }
 function setWhen(w) {
-  state.when = w; state.idempotency = null;
+  state.when = w; state.idempotency = null; updatePlaceButton();
   $$("#whenSeg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.when === w)));
   $("#slotPicker").hidden = w !== "scheduled";
   if (w === "scheduled") { renderDateChips(); loadSlots(); }
@@ -648,6 +712,7 @@ function renderAuth() {
   // cashier only (backend tool enforces the same gate).
   const front = logged && canTakeManualOrders(state.customer?.role);
   $("#takeOrderBtn").hidden = !front;
+  $("#menuFileBtn").hidden = !(logged && state.customer?.role === "owner" && state.config?.menuImport);
   $("#chatsBtn").hidden = !front;
   if (!logged) closeChats();
   updatePlaceButton();
@@ -709,6 +774,7 @@ $("#checkoutForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const err = $("#checkoutError"); showError(err, "");
   if (!state.cart.size) return showError(err, t("cartIsEmpty"));
+  if (state.table) return sendTableOrder(new FormData(e.target));
   if (!state.token) { $("#cartDialog").close(); renderAuth(); $("#authDialog").showModal(); return; }
   const fd = new FormData(e.target);
   const name = String(fd.get("customerName") || "").trim();
@@ -735,12 +801,14 @@ $("#checkoutForm").addEventListener("submit", async (e) => {
     lines: cartPayloadLines(String(fd.get("note") || "").trim() || undefined),
     orderType: state.orderType, paymentMethod, address, customerName: name,
     slotId: state.when === "scheduled" ? state.slot?.id : undefined,
-    idempotencyKey: state.idempotency, expectedTotalPaise: state.quote?.totalPaise });
+    idempotencyKey: state.idempotency, expectedTotalPaise: state.quote?.totalPaise,
+    couponCode: state.config?.coupons ? state.coupon : "", usePoints: state.usePoints });
   state.placing = true; updatePlaceButton();
   try {
     const d = await tool("order_place", body);
     state.order = normOrder(d);
     state.cart.clear(); state.idempotency = null; state.quote = null;
+    state.coupon = ""; state.usePoints = false; $("#couponInput").value = ""; $("#usePoints").checked = false;
     $("#cartDialog").close();
     renderMenu(); renderCartBar(); renderCartLines();
     rememberOrder();
@@ -756,12 +824,106 @@ $("#checkoutForm").addEventListener("submit", async (e) => {
       // Expired login: keep the cart, ask for the OTP again.
       clearLogin(); $("#cartDialog").close(); renderAuth();
       showError($("#authError"), t("sessionExpired")); $("#authDialog").showModal();
+    } else if (ex.code === "ORDERS_PAUSED") {
+      state.config.pausedUntil = ex.details?.pausedUntil ?? null; renderPaused(); showError(err, t("pausedNote", fmtTime(ex.details?.pausedUntil)));
+    } else if (ex.code === "COUPON_INVALID") {
+      showError(err, errText(ex)); refreshQuote();
     } else if (ex.code === "SESSION_CLOSED" && state.config?.scheduledEnabled) {
       showError(err, t("closedNow"));
     } else showError(err, errText(ex));
   } finally { state.placing = false; updatePlaceButton(); }
 });
 
+
+/* ---------- coupon and points ---------- */
+$("#couponApply").onclick = () => { state.coupon = $("#couponInput").value.trim().toUpperCase(); state.idempotency = null; showError($("#couponError"), ""); refreshQuote(); };
+$("#couponInput").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("#couponApply").click(); } });
+$("#usePoints").onchange = (e) => { state.usePoints = e.target.checked; state.idempotency = null; refreshQuote(); };
+
+/* ---------- ordering at a table (?table=, from the code on it) ---------- */
+// No login: whoever sits there asks, and the staff accept or refuse.
+const ticketKey = () => `pf-table:${state.tenantSlug}:${state.tableToken}`;
+const myTickets = () => { try { return JSON.parse(localStorage.getItem(ticketKey()) || "[]"); } catch { return []; } };
+let tableTimer;
+async function openTable() {
+  if (!state.tableToken || state.sample) return;
+  const box = $("#tableBanner"); box.hidden = false;
+  try {
+    const { tableName } = await tool("table_guest_info", { tenantSlug: state.tenantSlug, table: state.tableToken });
+    state.table = tableName;
+  } catch (e) { box.textContent = e.code === "NETWORK" ? errText(e) : t("tableBad"); state.table = null; return; }
+  for (const el of $$("#checkoutForm [data-not-table]")) el.hidden = true;
+  $("#addressFields").hidden = true;
+  $("#bookTableBtn").hidden = true;
+  renderTable(); pollTable();
+}
+function renderTable() {
+  $("#tableBanner").innerHTML = `<strong>${esc(t("tableTitle", state.table))}</strong><br>${esc(t("tableWhy"))}`;
+  updatePlaceButton();
+}
+async function pollTable() {
+  clearTimeout(tableTimer);
+  const ids = myTickets().slice(-20);
+  if (!ids.length) { $("#tableTickets").innerHTML = ""; return; }
+  try {
+    const { requests } = await tool("table_guest_status", { tenantSlug: state.tenantSlug, table: state.tableToken, ticketIds: ids });
+    $("#tableTickets").innerHTML = requests.map((r) => `<div class="card booking"><strong>${esc(t(`ticket_${r.state}`))}</strong>
+      <p>${r.items.map((i) => `${i.qty} × ${esc(i.name)}${i.variantName ? ` (${esc(i.variantName)})` : ""}`).join(", ")} · ${esc(inr((r.totalPaise ?? 0) / 100))}</p>
+      ${r.reason ? `<p class="muted">${esc(r.reason)}</p>` : ""}</div>`).join("");
+    if (!requests.some((r) => ["requested", "accepted", "preparing", "ready"].includes(r.state))) return;
+  } catch { /* the next try will tell */ }
+  tableTimer = setTimeout(pollTable, 8000);
+}
+async function sendTableOrder(fd) {
+  const err = $("#checkoutError");
+  state.idempotency ||= newIdempotencyKey();
+  state.placing = true; updatePlaceButton();
+  try {
+    const d = await tool("table_guest_order", tableOrderPayload({ tenantSlug: state.tenantSlug, table: state.tableToken, lines: cartPayloadLines(),
+      name: String(fd.get("customerName") || "").trim(), note: String(fd.get("note") || "").trim(),
+      idempotencyKey: state.idempotency, expectedTotalPaise: state.quote?.totalPaise }));
+    localStorage.setItem(ticketKey(), JSON.stringify([...new Set([...myTickets(), d.ticketId])].slice(-20)));
+    state.cart.clear(); state.idempotency = null; state.quote = null;
+    $("#cartDialog").close(); renderMenu(); renderCartBar(); renderCartLines();
+    toast(t("tableSent")); window.scrollTo({ top: 0 }); pollTable();
+  } catch (ex) {
+    showError(err, ex.code === "PRICE_CHANGED" ? t("priceChanged", inr((ex.details?.totalPaise ?? 0) / 100)) : errText(ex));
+    if (ex.code === "PRICE_CHANGED") { await loadMenu(); refreshQuote(); }
+  } finally { state.placing = false; updatePlaceButton(); }
+}
+
+/* ---------- staff: the menu as a spreadsheet file (owner) ---------- */
+let menuCsv = null;
+$("#menuFileBtn").onclick = () => { menuCsv = null; $("#menuFileInput").value = ""; $("#menuFileResult").innerHTML = ""; $("#menuFileApply").hidden = true;
+  showError($("#menuFileError"), ""); $("#menuFileDialog").showModal(); };
+$("#menuFileSave").onclick = async () => {
+  try {
+    const f = await tool("menu_export", {});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([f.content], { type: "text/csv" })); a.download = f.filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  } catch (e) { showError($("#menuFileError"), errText(e)); }
+};
+async function runMenuFile(apply) {
+  showError($("#menuFileError"), "");
+  try {
+    const r = await tool("menu_import", { csv: menuCsv, ...(apply ? { apply: true } : {}) });
+    if (r.applied) { toast(`Menu changed: ${r.added.length} new, ${r.changed.length} changed.`); $("#menuFileDialog").close(); return loadMenu(); }
+    const list = (title, rows) => (rows.length ? `<h3>${esc(title)}</h3><ul>${rows.slice(0, 200).map((x) => `<li>${x}</li>`).join("")}</ul>` : "");
+    $("#menuFileResult").innerHTML = list("Correct these lines first", r.errors.map((x) => `Line ${x.line}${x.name ? ` (${esc(x.name)})` : ""}: ${esc(x.problem)}`))
+      + list(`New dishes: ${r.added.length}`, r.added.map((x) => `${esc(x.name)} · ${esc(inr(x.pricePaise / 100))}`))
+      + list(`Changed dishes: ${r.changed.length}`, r.changed.map((x) => `${esc(x.name)}: ${x.fields.map((f) => `${esc(f.field)} ${esc(f.from || "–")} → ${esc(f.to || "–")}`).join("; ")}`))
+      + `<p class="muted">${r.same} dishes stay as they are.${r.notInFile.length ? ` ${r.notInFile.length} dishes are not in the file and also stay.` : ""}${
+        r.choicesOff ? " The choices only become required once \"Required choices\" is switched on in the staff app." : ""}${
+        r.ignoredColumns.length ? ` Unknown columns: ${esc(r.ignoredColumns.join(", "))}.` : ""}</p>`;
+    $("#menuFileApply").hidden = r.errors.length > 0 || !(r.added.length + r.changed.length);
+  } catch (e) { $("#menuFileApply").hidden = true; showError($("#menuFileError"), errText(e)); }
+}
+$("#menuFileInput").addEventListener("change", async (e) => {
+  const file = e.target.files[0]; if (!file) return;
+  menuCsv = await file.text(); runMenuFile(false);
+});
+$("#menuFileApply").onclick = () => runMenuFile(true);
 
 /* ---------- staff manual order entry (phone / walk-in) ---------- */
 // Owner/manager/cashier only. Items/variants/add-ons from the loaded menu
@@ -848,7 +1010,7 @@ async function openManualDialog() {
         </select></label>` : ""}
       ${it.addons.filter((a) => a.available).map((a) => `
         <label class="radio-row"><input type="checkbox" name="addon" value="${esc(a.id)}">
-          <span>${esc(a.name)} · ${inr(a.price)}</span></label>`).join("")}
+          <span>${a.choiceId ? `${esc(it.choices.find((c) => c.id === a.choiceId)?.name)}: ` : ""}${esc(a.name)} · ${inr(a.price)}</span></label>`).join("")}
     </div>`).join("") || `<p class="muted">Menu not loaded yet.</p>`;
   $$("#manualItems input, #manualItems select").forEach((el) =>
     el.addEventListener("change", refreshManualQuote));
@@ -1237,7 +1399,8 @@ $("#exitSample").onclick = () => setSample(false);
 $("#langToggle").onclick = () => {
   state.lang = state.lang === "en" ? "te" : "en";
   localStorage.setItem("pf-lang", state.lang);
-  applyI18n(); renderMeta(); renderSiteLink(); renderOpenState(); renderSessionTabs();
+  applyI18n(); renderMeta(); renderSiteLink(); renderOpenState(); renderPaused();
+  if (state.table) { renderTable(); pollTable(); } renderSessionTabs();
   renderMenu(); // category/session labels re-render in the new language
   renderCartBar(); renderCartLines(); renderBill(); renderAuth();
   if (state.when === "scheduled") { renderDateChips(); loadSlots(); }
@@ -1274,8 +1437,10 @@ async function boot() {
     $("#bootRetry").onclick = () => location.reload();
     return;
   }
+  renderAuth(); // some buttons depend on the settings
   renderCartLines(); renderCartBar();
+  await openTable();
   await loadMenu();
-  await resumeOrder();
+  if (!state.table) await resumeOrder();
 }
 boot();

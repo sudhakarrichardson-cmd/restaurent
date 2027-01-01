@@ -114,10 +114,10 @@ abstract class LivePageState<W extends LivePage> extends State<W> {
       false;
 }
 
-enum _Kind { text, qty, whole, money, choice, when, toggle }
+enum _Kind { text, qty, whole, money, choice, when, toggle, many, clock }
 
 /// One input of [askForm]. The value it gives: text, num, int, paise, the
-/// chosen key, a UTC time as text, or a bool. Empty optional ones are absent.
+/// chosen key, a UTC time as text, a bool, a list of chosen keys, or "18:30". Empty optional ones are absent.
 class Ask {
   const Ask.text(this.key, this.label,
       {this.initial, this.optional = false, this.hint})
@@ -138,6 +138,11 @@ class Ask {
       : kind = _Kind.when, options = const {}, hint = null;
   const Ask.toggle(this.key, this.label, {this.initial = false})
       : kind = _Kind.toggle, options = const {}, hint = null, optional = true;
+
+  const Ask.many(this.key, this.label, this.options, {this.initial = const <String>[]})
+      : kind = _Kind.many, hint = null, optional = true;
+  const Ask.clock(this.key, this.label, {this.initial})
+      : kind = _Kind.clock, options = const {}, hint = null, optional = false;
 
   final String key, label;
   final _Kind kind;
@@ -197,7 +202,9 @@ class _FormState<T extends Object> extends State<_Form<T>> {
           _picked[f.key] = v is DateTime
               ? v.toLocal()
               : DateTime.tryParse('$v')?.toLocal();
-        case _Kind.choice || _Kind.toggle:
+        case _Kind.many:
+          _picked[f.key] = [...(v as List).cast<String>()];
+        case _Kind.choice || _Kind.toggle || _Kind.clock:
           _picked[f.key] = v;
       }
     }
@@ -272,7 +279,34 @@ class _FormState<T extends Object> extends State<_Form<T>> {
         DateTime(day.year, day.month, day.day, time.hour, time.minute));
   }
 
+  Future<void> _pickClock(Ask f) async {
+    final now = '${_picked[f.key] ?? '16:00'}'.split(':').map(int.parse).toList();
+    final t = await showTimePicker(
+        context: context,
+        initialTime: TimeOfDay(hour: now[0], minute: now[1]));
+    if (t == null || !mounted) return;
+    String two(int n) => '$n'.padLeft(2, '0');
+    setState(() => _picked[f.key] = '${two(t.hour)}:${two(t.minute)}');
+  }
+
   Widget _input(Ask f) => switch (f.kind) {
+        _Kind.many => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(f.label),
+            Wrap(spacing: 6, children: [
+              for (final e in f.options.entries)
+                FilterChip(
+                    label: Text(e.value),
+                    selected: (_picked[f.key] as List).contains(e.key),
+                    onSelected: (on) => setState(() => on
+                        ? (_picked[f.key] as List).add(e.key)
+                        : (_picked[f.key] as List).remove(e.key))),
+            ]),
+          ]),
+        _Kind.clock => ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(f.label),
+            trailing: Text('${_picked[f.key] ?? 'Not set'}'),
+            onTap: () => _pickClock(f)),
         _Kind.choice => DropdownButtonFormField<String>(
             initialValue: _picked[f.key] as String?,
             isExpanded: true,

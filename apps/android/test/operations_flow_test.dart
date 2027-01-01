@@ -208,7 +208,7 @@ void main() {
     await d.tap(find.text('Confirm').first);
     await d.see('Change table');
     await back();
-    await d.tapText('Tables');
+    await d.tapText('Set up tables');
     await d.see('seats');
     await back();
 

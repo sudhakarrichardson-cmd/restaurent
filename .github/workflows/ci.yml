@@ -113,6 +113,13 @@ jobs:
           curl -sf --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8787/health
           cd apps/android
           CORE_URL=http://127.0.0.1:8787 flutter test -j1 test/core_flow_test.dart test/operations_flow_test.dart
+      - name: Add-ons through the app screens
+        # A Core of its own: one shared by all three runs into the limit on login codes.
+        run: |
+          CORE_MCP_PORT=8789 npm run -s dev:core > "$RUNNER_TEMP/core-addons.log" 2>&1 &
+          curl -sf --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8789/health
+          cd apps/android
+          CORE_URL=http://127.0.0.1:8789 flutter test -j1 test/addons_flow_test.dart
       - run: flutter build apk --debug
         working-directory: apps/android
       - uses: actions/upload-artifact@v4

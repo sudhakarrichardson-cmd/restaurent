@@ -308,6 +308,12 @@ async function orderButton(ctx) {
       putInCart(state, toLine({ item, variant: null, addons: [], qty: Number(extra) || 1, note: null }), false);
       return nextStep(ctx);
     }
+    case "pick": {
+      const line = state.cart?.[Number(id)];
+      const addon = (await items()).find((i) => i.id === line?.itemId)?.addons.find((a) => a.id === extra && a.isAvailable);
+      if (addon && !line.addonIds.includes(addon.id)) { line.addonIds.push(addon.id); line.addons.push(addon.name); }
+      return nextStep(ctx);
+    }
     case "type": state.orderType = id === "delivery" ? "delivery" : "takeaway"; return nextStep(ctx);
     case "addr":
       if (id === "new") return askAddress(ctx);
@@ -318,12 +324,35 @@ async function orderButton(ctx) {
   }
 }
 
+/** "Choose 1 of these" on a dish, one question at a time. */
+async function askChoice(ctx) {
+  const { items } = await ctx.tools.call("menu_browse");
+  for (const [n, line] of ctx.state.cart.entries()) {
+    const item = items.find((i) => i.id === line.itemId);
+    for (const c of item?.choices ?? []) {
+      const options = item.addons.filter((a) => a.choiceId === c.id);
+      const picked = options.filter((a) => line.addonIds.includes(a.id));
+      if (picked.length >= c.min && picked.length <= c.max) continue;
+      if (picked.length > c.max) {
+        line.addonIds = line.addonIds.filter((id) => !picked.some((p) => p.id === id));
+        line.addons = line.addons.filter((name) => !picked.some((p) => p.name === name));
+      }
+      ctx.say(`${line.name}${line.size && line.size !== "Regular" ? ` (${line.size})` : ""}: ${c.name}? ${ctx.t("ఒకటి ఎంచుకోండి.", "Please choose one.")}`,
+        options.filter((a) => a.isAvailable && !line.addonIds.includes(a.id)).slice(0, 10)
+          .map((a) => ({ id: `pick:${n}:${a.id}`, title: fits(a.pricePaise ? `${a.name} +${rupees(a.pricePaise)}` : a.name, 24) })));
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Ask for the one thing still missing, or show the bill. */
 async function nextStep(ctx) {
   const { state, t, session, tools } = ctx;
   delete state.lost;
   if (!state.cart?.length) return ctx.say(t("ఏం కావాలో చెప్పండి.", "What would you like?"));
   const { public: config } = await tools.call("get_tenant_config");
+  if (config.modules?.menu_choices === true && await askChoice(ctx)) return undefined;
   const types = config.order_types ?? ["delivery", "takeaway"];
   if (state.orderType && !types.includes(state.orderType)) {
     ctx.say(state.orderType === "delivery" ? t("ఇక్కడ డెలివరీ లేదు, వచ్చి తీసుకోవాలి.", "There is no delivery here, only collection.")
@@ -633,7 +662,7 @@ async function ownerAgent(ctx) {
 }
 
 // ---------------------------------------------------------------- 3 kitchen --
-const kot = (o) => `#${o.orderNumber}  ${o.items.map((i) => `${i.qty}× ${i.name}${i.variantName && i.variantName !== "Regular" ? ` (${i.variantName})` : ""}`
+const kot = (o) => `#${o.orderNumber}${o.tableName ? ` (${o.tableName})` : ""}  ${o.items.map((i) => `${i.qty}× ${i.name}${i.variantName && i.variantName !== "Regular" ? ` (${i.variantName})` : ""}`
   + `${i.addons?.length ? ` + ${i.addons.map((a) => a.name).join(", ")}` : ""}${i.note ? ` [${i.note}]` : ""}`).join(", ")}`;
 
 /** The order somebody means: by number, or the only one it can be. */

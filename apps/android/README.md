@@ -41,6 +41,9 @@ Bluetooth printer.** Zero pub dependencies.
   `money-vectors.json`.
 - `lib/widgets/ops.dart` and the stock, work, bookings, refunds and reports
   screens: Phase 3 ([guide](../../docs/restaurant-operations.md)).
+- `lib/screens/addons_screen.dart` and the tables, counter and offers screens:
+  the add-ons ([guide](../../docs/add-ons.md)). `lib/printer/qr.dart` makes the
+  QR codes.
 
 Not built: QR scan, push notifications, Telugu fonts.
 

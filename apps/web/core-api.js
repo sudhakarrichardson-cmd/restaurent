@@ -64,8 +64,17 @@ export const cartLines = (cartValues, note) => cartValues.map((l, i) => ({
   ...(note && i === 0 ? { note } : {}),
 }));
 
-export const cartQuotePayload = ({ tenantSlug, branchId, lines, orderType }) => ({
-  tenantSlug, ...(branchId ? { branchId } : {}), lines, orderType,
+// Add-ons: a coupon code and the customer's points. Absent while unused.
+const benefits = ({ couponCode, usePoints }) => ({
+  ...(couponCode ? { couponCode } : {}), ...(usePoints ? { usePoints: true } : {}) });
+export const cartQuotePayload = ({ tenantSlug, branchId, lines, orderType, couponCode, usePoints }) => ({
+  tenantSlug, ...(branchId ? { branchId } : {}), lines, orderType, ...benefits({ couponCode, usePoints }),
+});
+// Ordering at a table with the code on it (?table=). preview only asks for the bill.
+export const tableOrderPayload = ({ tenantSlug, table, lines, name, note, idempotencyKey, expectedTotalPaise, preview }) => ({
+  tenantSlug, table, lines, ...(preview ? { preview: true } : {
+    idempotencyKey, ...(name ? { name } : {}), ...(note ? { note } : {}),
+    ...(Number.isInteger(expectedTotalPaise) ? { expectedTotalPaise } : {}) }),
 });
 
 // UI choice ("cash" | "upi") + orderType -> enabled backend paymentMethod.
@@ -83,13 +92,14 @@ export const paymentChoiceEnabled = (orderType, choice, enabledMethods) =>
     : paymentMethodFor(orderType, choice, enabledMethods) !== null);
 
 export const orderPlacePayload = ({ lines, orderType, paymentMethod, address,
-  customerName, slotId, idempotencyKey, expectedTotalPaise }) => ({
+  customerName, slotId, idempotencyKey, expectedTotalPaise, couponCode, usePoints }) => ({
   lines, orderType, paymentMethod,
   ...(orderType === "delivery" && address ? { address } : {}),
   customerName,
   // The total the customer saw; Core answers PRICE_CHANGED if it moved.
   ...(Number.isInteger(expectedTotalPaise) ? { expectedTotalPaise } : {}),
   ...(slotId ? { slotId } : {}),
+  ...benefits({ couponCode, usePoints }),
   idempotencyKey, channel: "web",
 });
 
@@ -158,6 +168,11 @@ export function normConfig(d = {}, tenantSlug = "") {
     paymentMethods: online ? [...methods, "online_now"] : methods.filter((m) => m !== "online_now"),
     onlinePayment: online,
     tableBooking: pub.modules?.table_reservations === true,
+    // Add-ons, each off unless the restaurant switched it on.
+    coupons: pub.modules?.coupons === true,
+    loyalty: pub.modules?.loyalty === true,
+    menuImport: pub.modules?.menu_import === true,
+    pausedUntil: d.pausedUntil ?? null,
     deliveryEnabled: orderTypes.length ? orderTypes.includes("delivery") : true,
     pickupEnabled: orderTypes.length ? orderTypes.includes("takeaway") : true,
     scheduledEnabled: typeof scheduled === "object" && scheduled !== null
@@ -182,16 +197,19 @@ export function normMenu(d = {}) {
     const category = it.category || "Menu";
     if (!byCategory.has(category)) byCategory.set(category, []);
     const opt = (o) => ({ id: String(o.id), name: o.name ?? "",
-      price: paise(o.pricePaise) ?? 0, available: o.isAvailable !== false });
+      price: paise(o.pricePaise) ?? 0, available: o.isAvailable !== false,
+      listPrice: paise(o.listPricePaise), choiceId: o.choiceId ?? null });
     byCategory.get(category).push({
       id: String(it.id), name: it.name ?? "Item", description: it.description ?? "",
       category, veg: it.isVeg !== false, price: paise(it.pricePaise) ?? 0,
+      listPrice: paise(it.listPricePaise), // the normal price during a happy hour
+      choices: (it.choices ?? []).map((c) => ({ id: c.id, name: c.name, min: c.min, max: c.max })),
       available: it.isAvailable !== false, imageUrl: it.imageUrl ?? null,
       sessions: (it.sessions ?? []).map((s) => String(s).toLowerCase()),
       variants: (it.variants ?? []).map(opt), addons: (it.addons ?? []).map(opt),
     });
   }
-  return { sessions, categories: [...byCategory.entries()].map(([name, items]) =>
+  return { sessions, offers: d.offers ?? [], categories: [...byCategory.entries()].map(([name, items]) =>
     ({ id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), name, items })) };
 }
 
@@ -203,6 +221,10 @@ export function normQuote(d = {}) {
     itemTotal: paise(q.merchandise_total_paise),
     subtotalBeforeDiscount: paise(q.subtotal_before_discount_paise),
     discount: paise(q.discount?.amount_paise),
+    discountParts: (q.discount?.parts ?? []).map((p) => ({ kind: p.kind, label: p.label, amount: paise(p.amount_paise) })),
+    couponError: d.couponError ?? null,
+    loyalty: d.loyalty ? { balance: d.loyalty.balance, usable: d.loyalty.usablePoints,
+      amount: paise(d.loyalty.usableAmountPaise), minPoints: d.loyalty.minPoints } : null,
     deliveryCharge: q.delivery ? paise(q.delivery.total_paise) : undefined,
     freeDeliveryApplied: q.delivery?.free_delivery_applied === true,
     cgst: paise(q.cgst_total_paise), sgst: paise(q.sgst_total_paise),
@@ -211,6 +233,12 @@ export function normQuote(d = {}) {
     gstEnabled: q.gst_enabled, pricesIncludeTax: q.prices_include_tax,
   };
 }
+
+/** What is missing from the choices of a dish, or null. */
+export const missingChoice = (item, addons) => item.choices.find((c) => {
+  const n = addons.filter((a) => a.choiceId === c.id).length;
+  return n < c.min || n > c.max;
+}) ?? null;
 
 export function normSlot(s = {}) {
   return { id: String(s.id), start: s.startsAt, end: s.endsAt,

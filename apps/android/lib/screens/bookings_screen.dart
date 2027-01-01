@@ -5,6 +5,7 @@ import '../api/models.dart';
 import '../platform/device.dart';
 import '../widgets/common.dart';
 import '../widgets/ops.dart';
+import 'tables_screen.dart' show showTableCode;
 
 /// Table bookings: new requests first, then the day in order of time.
 class BookingsScreen extends LivePage {
@@ -209,6 +210,8 @@ class TablesScreen extends LivePage {
 }
 
 class _TablesScreenState extends LivePageState<TablesScreen> {
+  bool get _dineIn =>
+      widget.session.tenantConfig?.moduleOn('dine_in') ?? false;
   Future<void> _edit([Json? t]) async {
     final done = await askForm<Json>(context,
         title: t == null ? 'New table' : 'Table ${t['name']}',
@@ -217,7 +220,7 @@ class _TablesScreenState extends LivePageState<TablesScreen> {
           Ask.text('name', 'Name or number', initial: t?['name']),
           Ask.whole('seats', 'Seats', initial: t?['seats'] ?? 4),
           if (t != null)
-            Ask.toggle('isActive', 'Can be booked', initial: t['isActive']),
+            Ask.toggle('isActive', 'In use', initial: t['isActive']),
         ],
         save: (v) =>
             tool('table_save', {...v, if (t != null) 'tableId': t['id']}));
@@ -237,10 +240,18 @@ class _TablesScreenState extends LivePageState<TablesScreen> {
                           title: Text(t.text('name')),
                           subtitle: Text('${t['seats']} seats'
                               '${t.flag('isActive') ? '' : ' • not in use'}'),
-                          trailing: const Icon(Icons.edit),
+                          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                            if (_dineIn && t.flag('isActive'))
+                              IconButton(
+                                  tooltip: 'QR code of table ${t['name']}',
+                                  onPressed: () => showTableCode(
+                                      context, widget.session, t),
+                                  icon: const Icon(Icons.qr_code_2)),
+                            const Icon(Icons.edit),
+                          ]),
                           onTap: () => _edit(t)),
                     ),
-                empty: 'No tables yet. Guests can book when there are some.'),
+                empty: 'No tables yet. Add the first one.'),
           ),
         ),
         Padding(

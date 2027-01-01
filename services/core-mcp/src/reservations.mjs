@@ -11,8 +11,8 @@ import {
 
 const ALL = ["guest", "customer", ...FRONT];
 const ANSWER_MINUTES = 30;
-const as = (tool, roles, fn) => async (db, actor, input = {}) =>
-  inModule(db, actor ?? await guestActor(db, input), { roles, tool, module: "table_reservations", input },
+const as = (tool, roles, fn, module = "table_reservations") => async (db, actor, input = {}) =>
+  inModule(db, actor ?? await guestActor(db, input), { roles, tool, module, input },
     (q, who, config) => fn(q, who, input, config));
 
 /** public_config.reservations with its defaults. */
@@ -229,7 +229,7 @@ const tableList = as("table_list", FRONT, async (q, actor) => ({
   tables: (await q(
     "SELECT * FROM restaurent.dining_table WHERE tenant_id = $1 AND branch_id = $2 ORDER BY is_active DESC, name",
     [actor.tenantId, actor.branchId])).map(tableRow),
-}));
+}), ["table_reservations", "dine_in"]);
 const tableSave = as("table_save", ["owner", "manager"], async (q, actor, input) => {
   const id = optionalUuid(input.tableId, "tableId");
   const name = requiredText(input.name, "name", 40);
@@ -244,7 +244,7 @@ const tableSave = as("table_save", ["owner", "manager"], async (q, actor, input)
   await audit(q, actor, id ? "table.update" : "table.create", "dining_table", t.id,
     { name, seats: input.seats, isActive: t.is_active });
   return tableRow(t);
-});
+}, ["table_reservations", "dine_in"]);
 
 registerTools({
   reservation_availability: availability, reservation_create: create, reservation_list: list,
