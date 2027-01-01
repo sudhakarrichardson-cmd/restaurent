@@ -152,6 +152,8 @@ export function normConfig(d = {}, tenantSlug = "") {
       id: b.id, name: b.name, status: b.status ?? "active",
     })),
     website: pub.modules?.website !== false,
+    sampleMenu: Boolean(pub.sample_menu), // made-up menu and prices, not live yet
+    dishPhotos: Object.fromEntries((pub.website?.dishes ?? []).filter((x) => x.photo_url).map((x) => [x.name, x.photo_url])),
     webOrdering: pub.modules?.web_ordering !== false,
     paymentMethods: online ? [...methods, "online_now"] : methods.filter((m) => m !== "online_now"),
     onlinePayment: online,

@@ -41,13 +41,21 @@ The owner-only tool `config_update` saves the content. There is no screen for it
 | `phone` | Call button, on the shop too. Format `+919876543210` |
 | `website.morePhones` | More numbers under "Phone" |
 | `website.nameTe` | The restaurant's name on the Telugu page |
-| `website.dishes` | `[{name, name_te, photo_url}]`. Shown, without prices, only until the menu has dishes |
+| `website.dishes` | `[{name, name_te, photo_url}]`. Shown without prices until the menu has dishes. After that only those with a photo; the shop uses the photo for the dish with the same name |
 | `modules.website` | `false` switches the website off |
 
 A real restaurant starts as a file in `restaurants/`, which `npm run local:setup`
 adds or updates (its fields are the stored, snake_case names). Online ordering
-stays off until there is a menu with prices. That file wins over changes made
-with `config_update` each time setup runs.
+stays off until the file has a `menu` (prices in rupees, meal times, delivery).
+The file wins over changes to the name, phone and website each time setup runs.
+The menu, hours and delivery details are written once, and then the owner's
+changes count.
+
+**`menu.sample`** marks a made-up menu; `restaurants/rkdhaba.json` has one now.
+The website and the shop show a "Test page" notice. While it is there, editing
+the file and running setup again replaces the menu. To go live, correct the
+values, delete the `sample` line and run setup: the notice goes away, and
+earlier test orders stay as they were. Do this before the site gets a public address.
 
 Opening hours are the enabled meal sessions. One address per restaurant for
 now, also when it has several branches. Heading font: Baloo Tammudu 2

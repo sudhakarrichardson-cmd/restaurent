@@ -19,6 +19,7 @@ const TEXT = {
     taxIncluded: "Prices include GST.", taxExtra: "GST is added to these prices.",
     minOrder: (x) => `Smallest order ${x}`, charge: (x) => `Delivery ${x}`, freeAbove: (x) => `free from ${x}`,
     veg: "Vegetarian", nonVeg: "Non-vegetarian", closing: "Hungry already?",
+    sampleMenu: "Test page: the menu, prices, hours and delivery charges are samples.",
     breakfast: "Breakfast", lunch: "Lunch", snacks: "Snacks", dinner: "Dinner",
     404: ["We could not find this restaurant", "Please check the web address."],
     503: ["This page is not available right now", "Please try again in a minute."] },
@@ -29,6 +30,7 @@ const TEXT = {
     taxIncluded: "ధరల్లో GST కలిసి ఉంది.", taxExtra: "ఈ ధరలకు GST అదనం.",
     minOrder: (x) => `కనీస ఆర్డర్ ${x}`, charge: (x) => `డెలివరీ ${x}`, freeAbove: (x) => `${x} నుంచి ఉచితం`,
     veg: "శాకాహారం", nonVeg: "మాంసాహారం", closing: "ఆకలిగా ఉందా?",
+    sampleMenu: "పరీక్ష పేజీ: మెనూ, ధరలు, సమయాలు, డెలివరీ చార్జీలు నమూనా మాత్రమే.",
     breakfast: "అల్పాహారం", lunch: "మధ్యాహ్న భోజనం", snacks: "స్నాక్స్", dinner: "రాత్రి భోజనం",
     404: ["ఈ రెస్టారెంట్ కనబడలేదు", "దయచేసి వెబ్ చిరునామా సరిచూడండి."],
     503: ["ఈ పేజీ ఇప్పుడు అందుబాటులో లేదు", "దయచేసి ఒక నిమిషం తర్వాత ప్రయత్నించండి."] },
@@ -109,8 +111,9 @@ export function renderSite({ slug, config: raw, menu: rawMenu }, { lang = "en", 
   const phones = [c.phone, ...(web.more_phones ?? [])].filter(Boolean).map((p) => String(p).replace(/[^\d+]/g, ""));
   const phone = phones[0];
   const phoneText = (p) => p.replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2");
-  // Until there is a menu with prices, the dishes the restaurant is known for.
-  const dishes = categories.length ? [] : web.dishes ?? [];
+  // The dishes the restaurant is known for: all of them until there is a menu
+  // with prices, after that only the ones with a photo.
+  const dishes = (web.dishes ?? []).filter((d) => !categories.length || d.photo_url);
   const dishName = (d) => (lang === "te" && d.name_te) || d.name;
   const opening = web.hero_photo_url ? picture(web.hero_photo_url, name, true)
     : (web.dishes ?? []).filter((d) => d.photo_url).slice(0, 4);
@@ -151,7 +154,7 @@ ${colors ? `<style>:root{--primary:${colors.primary};--deep:${colors.pressed};--
     const price = it.variants.length ? Math.min(...it.variants.map((v) => v.price)) : it.price;
     return `<li${it.available ? "" : ` class="sold-out"`}>
       <span class="mark ${it.veg ? "veg" : "nonveg"}" role="img" aria-label="${esc(it.veg ? t.veg : t.nonVeg)}"></span>
-      <span class="dish">${esc(it.name)}${it.description ? `<small>${esc(it.description)}</small>` : ""}${
+      <span class="dish">${esc((lang === "te" && web.menu_names_te?.[it.name]) || it.name)}${it.description ? `<small>${esc(it.description)}</small>` : ""}${
         it.available ? "" : `<small>${esc(t.soldOut)}</small>`}</span>
       <span class="price">${it.variants.length ? `<small>${esc(t.from)}</small> ` : ""}${esc(inr(price))}</span></li>`;
   };
@@ -162,13 +165,14 @@ ${colors ? `<style>:root{--primary:${colors.primary};--deep:${colors.pressed};--
 <header class="bar">
   <a class="name" href="${here}${query}">${c.logoUrl ? picture(c.logoUrl, "", true) : ""}<span>${esc(name)}</span></a>
   <nav>${story ? `<a class="jump" href="#story">${esc(t.story)}</a>` : ""}${
-    categories.length ? `<a class="jump" href="#menu">${esc(t.menu)}</a>` : ""}${
     dishes.length ? `<a class="jump" href="#dishes">${esc(t.dishes)}</a>` : ""}${
+    categories.length ? `<a class="jump" href="#menu">${esc(t.menu)}</a>` : ""}${
     hasVisit ? `<a class="jump" href="#visit">${esc(t.visit)}</a>` : ""}
     <a class="language" lang="${lang === "te" ? "en" : "te"}" href="${here}?lang=${lang === "te" ? "en" : "te"}">${t.other}</a>
     ${button("small")}</nav>
 </header>
 <main id="main">
+${pub.sample_menu ? `<p class="sample-menu">${esc(t.sampleMenu)}</p>` : ""}
 <section class="hero${web.hero_photo_url ? " with-photo" : ""}">
   <div class="hero-text">
     ${state ? `<p class="state ${state.open ? "open" : "closed"}">${esc(state.open ? t.openNow : t.closedNow)}${
@@ -184,18 +188,18 @@ ${story ? `<section class="story${web.story_photo_url ? " with-photo" : ""}" id=
   <h2>${esc(t.story)}</h2><div class="prose">${paragraphs(story)}</div>
   ${web.story_photo_url ? picture(web.story_photo_url, "", false) : ""}
 </section>` : ""}
+${dishes.length ? `<section class="menu" id="dishes">
+  <div class="section-head"><h2>${esc(t.dishes)}</h2></div>
+  ${shown.length ? `<ul class="photos">${shown.map((d) =>
+    `<li>${picture(d.photo_url, "", false)}<h3>${esc(dishName(d))}</h3></li>`).join("")}</ul>` : ""}
+  ${named.length ? `<ul class="names">${named.map((d) => `<li>${esc(dishName(d))}</li>`).join("")}</ul>` : ""}
+</section>` : ""}
 ${categories.length ? `<section class="menu" id="menu">
   <div class="section-head"><h2>${esc(t.menu)}</h2>${
     c.gstEnabled ? `<p>${esc(c.pricesIncludeTax ? t.taxIncluded : t.taxExtra)}</p>` : ""}</div>
   <div class="menu-columns">${categories.map((g) => `<div class="group"><h3>${esc(g.name)}</h3>
     <ul>${g.items.map(dish).join("")}</ul></div>`).join("")}</div>
   ${canOrder ? `<p class="menu-order"><strong>${esc(t.closing)}</strong>${button()}</p>` : ""}
-</section>` : ""}
-${dishes.length ? `<section class="menu" id="dishes">
-  <div class="section-head"><h2>${esc(t.dishes)}</h2></div>
-  ${shown.length ? `<ul class="photos">${shown.map((d) =>
-    `<li>${picture(d.photo_url, "", false)}<h3>${esc(dishName(d))}</h3></li>`).join("")}</ul>` : ""}
-  ${named.length ? `<ul class="names">${named.map((d) => `<li>${esc(dishName(d))}</li>`).join("")}</ul>` : ""}
 </section>` : ""}
 ${hasVisit ? `<section class="visit" id="visit">
   <h2>${esc(t.visit)}</h2>

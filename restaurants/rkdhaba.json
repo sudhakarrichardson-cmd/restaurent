@@ -33,5 +33,42 @@
       { "name": "Fresh Juices", "name_te": "తాజా జ్యూస్‌లు" },
       { "name": "Lassi", "name_te": "లస్సీ" }
     ]
+  },
+  "menu": {
+    "sample": "MADE UP for testing: every price, veg mark, meal time, delivery charge and area below, and the dishes that are not in website.dishes. Ask the restaurant for the real ones, correct them here, then delete this line.",
+    "hours": {
+      "lunch": ["11:00", "16:00"],
+      "snacks": ["16:00", "19:00"],
+      "dinner": ["19:00", "23:00"]
+    },
+    "delivery": { "charge": 40, "free_above": 599, "pincodes": ["524201"], "areas": ["kavali", "musunuru"] },
+    "smallest_order": 149,
+    "ready_in_minutes": 30,
+    "items": [
+      { "category": "Rice & Biryani", "name": "Chicken Biryani", "name_te": "చికెన్ బిర్యానీ", "veg": false, "price": 249, "sizes": {"Half": 149, "Full": 249}, "extras": {"Raita": 20, "Boiled Egg": 15} },
+      { "category": "Rice & Biryani", "name": "Mutton Biryani", "name_te": "మటన్ బిర్యానీ", "veg": false, "price": 329, "extras": {"Raita": 20} },
+      { "category": "Rice & Biryani", "name": "Veg Biryani", "name_te": "వెజ్ బిర్యానీ", "veg": true, "price": 179, "extras": {"Raita": 20} },
+      { "category": "Rice & Biryani", "name": "Pulao", "name_te": "పులావ్", "veg": true, "price": 149 },
+      { "category": "Rice & Biryani", "name": "Curd Rice", "name_te": "పెరుగన్నం", "veg": true, "price": 89 },
+      { "category": "Starters", "name": "Mutton Fry", "name_te": "మటన్ ఫ్రై", "veg": false, "price": 299, "description": "Served on a banana leaf" },
+      { "category": "Starters", "name": "Fried Chicken", "name_te": "ఫ్రైడ్ చికెన్", "veg": false, "price": 229 },
+      { "category": "Starters", "name": "Chilli Chicken", "name_te": "చిల్లీ చికెన్", "veg": false, "price": 219 },
+      { "category": "Starters", "name": "Veg Manchuria", "name_te": "వెజ్ మంచూరియా", "veg": true, "price": 149 },
+      { "category": "Starters", "name": "Gobi Manchurian", "name_te": "గోబీ మంచూరియన్", "veg": true, "price": 149 },
+      { "category": "Starters", "name": "Paneer Tikka", "name_te": "పనీర్ టిక్కా", "veg": true, "price": 199 },
+      { "category": "Curries", "name": "Chicken Curry", "name_te": "చికెన్ కర్రీ", "veg": false, "price": 219, "sizes": {"Half": 129, "Full": 219} },
+      { "category": "Curries", "name": "Mutton Curry", "name_te": "మటన్ కర్రీ", "veg": false, "price": 299 },
+      { "category": "Curries", "name": "Egg Curry", "name_te": "గుడ్డు కర్రీ", "veg": false, "price": 129 },
+      { "category": "Curries", "name": "Paneer Butter Masala", "name_te": "పనీర్ బటర్ మసాలా", "veg": true, "price": 199 },
+      { "category": "Curries", "name": "Dal Tadka", "name_te": "దాల్ తడ్కా", "veg": true, "price": 129 },
+      { "category": "Breads", "name": "Fresh Rotis", "name_te": "తాజా రొట్టెలు", "veg": true, "price": 30, "description": "2 pieces" },
+      { "category": "Breads", "name": "Naan", "name_te": "నాన్", "veg": true, "price": 40, "sizes": {"Plain": 40, "Butter": 50, "Garlic": 60} },
+      { "category": "Breads", "name": "Roti & Dal", "name_te": "రోటీ, పప్పు", "veg": true, "price": 119 },
+      { "category": "Thali", "name": "Veg Thali", "name_te": "వెజ్ థాలీ", "veg": true, "price": 149, "meals": ["lunch", "dinner"] },
+      { "category": "Sweets & Drinks", "name": "Kheer", "name_te": "పాయసం", "veg": true, "price": 69 },
+      { "category": "Sweets & Drinks", "name": "Lassi", "name_te": "లస్సీ", "veg": true, "price": 59, "sizes": {"Sweet": 59, "Salted": 59, "Mango": 79} },
+      { "category": "Sweets & Drinks", "name": "Fresh Juices", "name_te": "తాజా జ్యూస్‌లు", "veg": true, "price": 69, "sizes": {"Sweet Lime": 69, "Watermelon": 69, "Pineapple": 79} },
+      { "category": "Sweets & Drinks", "name": "Water Bottle (1 litre)", "name_te": "వాటర్ బాటిల్ (1 లీటర్)", "veg": true, "price": 20 }
+    ]
   }
 }
