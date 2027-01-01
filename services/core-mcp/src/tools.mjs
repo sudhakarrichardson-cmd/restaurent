@@ -15,6 +15,11 @@ import {
   generateOtp, normalizeCode, normalizePhone, otpHmac, signToken, verifyToken,
 } from "./auth.mjs";
 
+import {
+  checkChoices, choiceGroups, countingWrongCodes, discountForQuote, happyHour, planDiscount, quoteCustomer, takeDiscount,
+  wantsDiscount,
+} from "./pricing-addons.mjs";
+
 export const STAFF = ["owner", "manager", "cashier", "chef", "delivery"];
 export const FRONT = ["owner", "manager", "cashier"]; // see prices + queue
 
@@ -66,7 +71,7 @@ function dbError(err) {
     NOT_FOUND: 404, FORBIDDEN_SCOPE: 403, VALIDATION_ERROR: 400,
     ACTIVATION_CODE_INVALID: 400, ACTIVATION_CODE_USED: 409,
     ACTIVATION_CODE_EXPIRED: 410, ACTIVATION_CODE_REVOKED: 410,
-    REFUND_EXCEEDS_PAID: 409,
+    REFUND_EXCEEDS_PAID: 409, COUPON_INVALID: 409,
   };
   if (known[prefix]) {
     return new ApiError(prefix, msg.slice(msg.indexOf(":") + 1).trim() || msg, known[prefix]);
@@ -105,7 +110,7 @@ export function provenanceOf(order) {
     acceptedBy: order.accepted_by ?? null,
   };
 }
-function provenanceDetail(order) {
+export function provenanceDetail(order) {
   const p = provenanceOf(order);
   return {
     source: p.source,
@@ -227,6 +232,9 @@ export const hooks = {
   sendRefund: async () => {},         // after it is committed
   beforeQueue: async () => {},
   orderRefunds: async () => [],
+  tickets: async () => ({ orders: [], cancelled: [] }), // dine-in.mjs: what tables ordered
+  ticketStep: async () => null,
+  tablePaid: async () => {}, // dine-in.mjs: closes the bill once nothing is left to pay
 };
 
 // Module switches (public_config.modules). A switch is a boolean or an
@@ -707,6 +715,8 @@ export async function getTenantConfig(db, actor, input = {}) {
       loginCodeSender: loginCodeSender(),
       // Null while the module is off or no payment company is connected.
       onlinePayment: moduleOn(config.public, "online_payment") ? hooks.onlinePayment() : null,
+      // Null, or until when the branch takes no orders for right now.
+      pausedUntil: branchId && moduleOn(config.public, "pause_orders") ? await pausedUntil(q, branchId) : null,
       public: config.public,
       ...(config.staff ? { staff: config.staff } : {}),
       ...(config.owner ? { owner: config.owner } : {}),
@@ -714,6 +724,9 @@ export async function getTenantConfig(db, actor, input = {}) {
     };
   });
 }
+
+const pausedUntil = async (q, branchId) =>
+  iso((await q("SELECT restaurent_app.branch_paused_until($1) AS until", [branchId]))[0].until);
 
 export async function menuBrowse(db, actor, input = {}) {
   const effective = actor ?? (await guestActor(db, input));
@@ -732,7 +745,10 @@ export async function menuBrowse(db, actor, input = {}) {
       "SELECT * FROM restaurent.menu_variant WHERE tenant_id = $1 ORDER BY sort_order, name",
       [effective.tenantId]);
     const addons = await q(
-      "SELECT * FROM restaurent.menu_addon WHERE tenant_id = $1 ORDER BY name", [effective.tenantId]);
+      "SELECT * FROM restaurent.menu_addon WHERE tenant_id = $1 ORDER BY sort_order, name", [effective.tenantId]);
+    const { public: config } = await loadConfig(q, effective);
+    const offers = await happyHour(q, effective, config);
+    const groups = await choiceGroups(q, effective, config);
     const links = await q(
       `SELECT mis.menu_item_id, ms.name AS session_name
          FROM restaurent.menu_item_session mis
@@ -750,7 +766,13 @@ export async function menuBrowse(db, actor, input = {}) {
     const addonsBy = byItem(addons.filter((a) => a.menu_item_id));
     const sessionsBy = byItem(links);
     const sessionFilter = input.session ?? null;
+    // pricePaise is what it costs now; the normal price only where it differs.
+    const price = (item, list) => {
+      const now = offers.price(item, num(list));
+      return { pricePaise: now, ...(now === num(list) ? {} : { listPricePaise: num(list) }) };
+    };
     return {
+      ...(offers.rules.length ? { offers: offers.rules.map((r) => ({ name: r.name, percentBp: r.percent_bp, until: r.till })) } : {}),
       sessions: sessions.map((s) => ({
         id: s.id, name: s.name, startsAt: s.starts_at, endsAt: s.ends_at, isEnabled: s.is_enabled,
       })),
@@ -758,15 +780,17 @@ export async function menuBrowse(db, actor, input = {}) {
         .map((item) => ({
           id: item.id, name: item.name, description: item.description,
           category: item.category, isVeg: item.is_veg,
-          pricePaise: num(item.price_paise), gstRateBp: item.gst_rate_bp,
+          ...price(item, item.price_paise), gstRateBp: item.gst_rate_bp,
           isAvailable: item.is_available,
           sessions: (sessionsBy.get(item.id) ?? []).map((l) => l.session_name),
           variants: (variantsBy.get(item.id) ?? []).map((v) => ({
-            id: v.id, name: v.name, pricePaise: num(v.price_paise), isAvailable: v.is_available,
+            id: v.id, name: v.name, ...price(item, v.price_paise), isAvailable: v.is_available,
           })),
           addons: (addonsBy.get(item.id) ?? []).map((a) => ({
             id: a.id, name: a.name, pricePaise: num(a.price_paise), isAvailable: a.is_available,
+            ...(groups.get(item.id)?.some((g) => g.id === a.group_id) ? { choiceId: a.group_id } : {}),
           })),
+          ...(groups.has(item.id) ? { choices: groups.get(item.id) } : {}),
         }))
         .filter((item) => !sessionFilter || item.sessions.includes(sessionFilter)),
     };
@@ -858,10 +882,11 @@ export async function priceCart(q, actor, input) {
   const rawType = input.orderType ?? input.order_type ?? input.fulfilment
     ?? input.fulfillment ?? "takeaway";
   const orderType = rawType === "pickup" ? "takeaway" : rawType;
-  if (!["delivery", "takeaway"].includes(orderType)) {
+  const table = input._table === true; // dine-in.mjs; a client cannot ask for it
+  if (table ? orderType !== "dine_in" : !["delivery", "takeaway"].includes(orderType)) {
     throw new ApiError("VALIDATION_ERROR", "orderType/fulfilment must be delivery or takeaway/pickup");
   }
-  if (!approved && Array.isArray(config.public.order_types)
+  if (!approved && !table && Array.isArray(config.public.order_types)
       && !config.public.order_types.includes(orderType)) {
     throw new ApiError("MODULE_DISABLED",
       `${orderType} orders are switched off for this restaurant`, 403);
@@ -881,6 +906,9 @@ export async function priceCart(q, actor, input) {
   const addons = await q(
     "SELECT * FROM restaurent.menu_addon WHERE tenant_id = $1", [actor.tenantId]);
   const addonById = new Map(addons.map((a) => [a.id, a]));
+
+  const offers = await happyHour(q, actor, config.public, input._offline?.capturedAt ?? null);
+  const groups = await choiceGroups(q, actor, config.public, itemIds);
 
   const quoteLines = [];
   const snapshots = [];
@@ -903,7 +931,11 @@ export async function priceCart(q, actor, input) {
       unitPrice = num(variant.price_paise);
       variantName = variant.name;
     }
+    unitPrice = offers.price(item, unitPrice);
     const addonSnapshots = [];
+    if (!approved && groups.has(item.id)) {
+      checkChoices(groups.get(item.id), item, [...new Set(line.addonIds)].map((id) => addonById.get(id)).filter(Boolean));
+    }
     for (const addonId of line.addonIds) {
       const addon = addonById.get(addonId);
       if (!addon || (addon.menu_item_id && addon.menu_item_id !== item.id)) {
@@ -914,6 +946,8 @@ export async function priceCart(q, actor, input) {
       addonSnapshots.push({ id: addon.id, name: addon.name, pricePaise: num(addon.price_paise) });
     }
     if (asTaken) unitPrice = asTaken.unitPricesPaise[index];
+    // A guest at a table pays the price they saw when they asked.
+    if (table && input._unitPricesPaise) unitPrice = input._unitPricesPaise[index];
     quoteLines.push({
       item_id: item.id, name: item.name, qty: line.qty,
       unit_price_paise: unitPrice, gst_rate_bp: item.gst_rate_bp, hsn_sac: item.hsn_sac,
@@ -934,29 +968,40 @@ export async function priceCart(q, actor, input) {
   if (!approved && orderType === "delivery" && input.address && typeof input.address === "object") {
     assertDeliveryZone(pricing, input.address);
   }
-  let quote;
+  const price = (discount, minimumOrderPaise) => quoteCart({
+    lines: quoteLines,
+    order_type: orderType,
+    delivery: orderType === "delivery"
+      ? {
+        distance_km: 0,
+        config: {
+          free_above_paise: pricing.delivery.freeAbovePaise,
+          bands: [{ max_distance_km: 0, charge_paise: pricing.delivery.flatChargePaise }],
+        },
+      }
+      : undefined,
+    gst: pricing.gst,
+    discount,
+    minimum_order_paise: minimumOrderPaise,
+  });
+  // Internal override for PA check_availability (read-only quote must
+  // still price a below-minimum cart and report minimum_order_met).
+  const minimum = approved || table ? 0 : input._minimumOrderPaiseOverride ?? pricing.minimumOrderPaise;
+  let quote, plan = null;
   try {
-    quote = quoteCart({
-      lines: quoteLines,
-      order_type: orderType,
-      delivery: orderType === "delivery"
-        ? {
-          distance_km: 0,
-          config: {
-            free_above_paise: pricing.delivery.freeAbovePaise,
-            bands: [{ max_distance_km: 0, charge_paise: pricing.delivery.flatChargePaise }],
-          },
-        }
-        : undefined,
-      gst: pricing.gst,
-      // Internal override for PA check_availability (read-only quote must
-      // still price a below-minimum cart and report minimum_order_met).
-      minimum_order_paise: approved ? 0 : input._minimumOrderPaiseOverride ?? pricing.minimumOrderPaise,
-    });
+    // What staff, a coupon or points take off depends on the full price.
+    const customer = input._pricingCustomer ?? quoteCustomer(actor, input);
+    if (wantsDiscount(input) || (customer && moduleOn(config.public, "loyalty"))) {
+      plan = await planDiscount(q, actor, config.public, input,
+        price(undefined, 0).subtotal_before_discount_paise, customer);
+    }
+    quote = price(discountForQuote(plan), minimum);
   } catch (err) {
-    throw new ApiError(err.code ?? "VALIDATION_ERROR", err.message, 400);
+    if (err instanceof ApiError) throw err;
+    if (!err.code || err.name !== "MoneyError") throw dbError(err);
+    throw new ApiError(err.code, err.message, 400);
   }
-  return { quote, snapshots, orderType, pricing, config };
+  return { quote, snapshots, orderType, pricing, config, plan };
 }
 
 export async function cartQuote(db, actor, input = {}) {
@@ -964,10 +1009,17 @@ export async function cartQuote(db, actor, input = {}) {
   if (effective.role === "chef" || effective.role === "delivery") {
     throw new ApiError("FORBIDDEN_SCOPE", "chef/delivery cannot price carts", 403);
   }
-  return withActor(db, effective, async (q) => {
-    const { quote, snapshots, orderType } = await priceCart(q, effective, input);
-    return { orderType, quote, lines: snapshots };
+  const run = (cart) => withActor(db, effective, async (q) => {
+    const { quote, snapshots, orderType, plan } = await priceCart(q, effective, cart);
+    return { orderType, quote, lines: snapshots, ...(plan ? {
+      ...(plan.loyalty ? { loyalty: plan.loyalty } : {}),
+      ...(plan.staff ? { approvalNeeded: plan.staff.needsApproval } : {}) } : {}) };
   });
+  try { return await run(input); } catch (err) {
+    // The bill is still shown, together with what is wrong with the coupon.
+    if (err?.code !== "COUPON_INVALID") throw err;
+    return { ...await run({ ...input, couponCode: undefined }), couponError: err.message };
+  }
 }
 
 export async function ensureBranch(db, actor, input = {}) {
@@ -1004,7 +1056,7 @@ export function stableStringify(value) {
   return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(value[k])}`).join(",")}}`;
 }
 
-function orderSummary(row, items = undefined) {
+export function orderSummary(row, items = undefined) {
   const summary = {
     orderId: row.id,
     orderNumber: num(row.order_number),
@@ -1125,7 +1177,10 @@ export async function recordPaymentInTx(q, actor, orderId, { amount, method, ref
   };
 }
 
-export async function orderPlace(db, actor, input = {}) {
+export const orderPlace = (db, actor, input = {}) =>
+  countingWrongCodes(actor ?? {}, input, () => placeOrder(db, actor, input));
+
+async function placeOrder(db, actor, input) {
   requireRole(actor, ["customer", ...FRONT, "pa"], "order_place");
   assertPlainObject(input, "input");
   const effective = await ensureBranch(db, actor, input);
@@ -1201,6 +1256,10 @@ export async function orderPlace(db, actor, input = {}) {
     entry: input.entry ?? null,
     entrySurface: manual?.entrySurface ?? null,
     note,
+    // Left out when absent, so older keys keep their meaning.
+    discount: input.discount ?? undefined,
+    couponCode: input.couponCode || undefined,
+    usePoints: input.usePoints === true || undefined,
   })).digest("hex");
 
   return withActor(db, effective, async (q) => {
@@ -1226,7 +1285,38 @@ export async function orderPlace(db, actor, input = {}) {
       throw new ApiError("IDEMPOTENCY_IN_PROGRESS", "duplicate order is still being placed", 409);
     }
 
-    const { quote, snapshots, orderType, config, pricing } = await priceCart(q, effective, input);
+    // Customer identity: own row for customers; staff place for a known id.
+    // PA orders carry _paCustomer (id+name+phone resolved server-side via
+    // restaurent_app.pa_upsert_customer — role 'pa' has no customer-table SELECT).
+    // Manual orders either resolve/create by phone INSIDE this transaction
+    // (_resolveStaffCustomer) or are anonymous walk-in takeaway
+    // (_anonymousCustomer: customer_id NULL, name/token snapshot only,
+    // FR-MAN-02).
+    let customerId = effective.customerId ?? customerIdRaw
+      ?? input._paCustomer?.id ?? input._manualCustomer?.id ?? null;
+    let preResolved = input._paCustomer ?? input._manualCustomer ?? null;
+    if (!customerId && isPlainObject(input._resolveStaffCustomer)) {
+      const rows = await q(
+        "SELECT restaurent_app.staff_upsert_customer($1, $2) AS customer_id",
+        [input._resolveStaffCustomer.phone, input._resolveStaffCustomer.name]);
+      customerId = rows[0].customer_id;
+      preResolved = {
+        name: input._resolveStaffCustomer.name,
+        phone: input._resolveStaffCustomer.phone,
+      };
+    }
+    const anonymous = input._anonymousCustomer === true && manual !== null;
+    if (!customerId && !anonymous) {
+      throw validationError("customerId is required for staff-placed orders");
+    }
+    const customer = preResolved
+      ? { display_name: preResolved.name ?? null, phone_e164: preResolved.phone ?? null }
+      : customerId
+        ? (await q("SELECT * FROM restaurent.customer WHERE id = $1", [customerId]))[0] ?? null
+        : null;
+
+    const { quote, snapshots, orderType, config, pricing, plan } = await priceCart(q, effective,
+      { ...input, _pricingCustomer: customerId ? { id: customerId } : null });
     if (effective.role === "customer") {
       assertModule(config.public, effective.chat ? "chat_ordering" : "web_ordering");
     }
@@ -1234,6 +1324,14 @@ export async function orderPlace(db, actor, input = {}) {
     if (slotIdInput && !offline?.approved) assertModule(config.public, "scheduled_orders");
     else if (effective.role === "customer") {
       await assertOpenNow(q, effective, config.public, snapshots);
+    }
+    // A booked time later today is still fine while the kitchen catches up.
+    if (!slotIdInput && ["customer", "pa"].includes(effective.role) && moduleOn(config.public, "pause_orders")) {
+      const until = await pausedUntil(q, effective.branchId);
+      if (until) {
+        throw new ApiError("ORDERS_PAUSED", "the kitchen is very busy, so we take no new orders for a short while", 409,
+          { pausedUntil: until });
+      }
     }
     // The client may send the total it showed the customer. If the menu or
     // delivery charge has changed since, refuse instead of charging more.
@@ -1270,36 +1368,6 @@ export async function orderPlace(db, actor, input = {}) {
       throw validationError(
         `paymentCollected.amountPaise ${collectedAmount} exceeds order total ${quote.grand_total_paise} paise`);
     }
-
-    // Customer identity: own row for customers; staff place for a known id.
-    // PA orders carry _paCustomer (id+name+phone resolved server-side via
-    // restaurent_app.pa_upsert_customer — role 'pa' has no customer-table SELECT).
-    // Manual orders either resolve/create by phone INSIDE this transaction
-    // (_resolveStaffCustomer) or are anonymous walk-in takeaway
-    // (_anonymousCustomer: customer_id NULL, name/token snapshot only,
-    // FR-MAN-02).
-    let customerId = effective.customerId ?? customerIdRaw
-      ?? input._paCustomer?.id ?? input._manualCustomer?.id ?? null;
-    let preResolved = input._paCustomer ?? input._manualCustomer ?? null;
-    if (!customerId && isPlainObject(input._resolveStaffCustomer)) {
-      const rows = await q(
-        "SELECT restaurent_app.staff_upsert_customer($1, $2) AS customer_id",
-        [input._resolveStaffCustomer.phone, input._resolveStaffCustomer.name]);
-      customerId = rows[0].customer_id;
-      preResolved = {
-        name: input._resolveStaffCustomer.name,
-        phone: input._resolveStaffCustomer.phone,
-      };
-    }
-    const anonymous = input._anonymousCustomer === true && manual !== null;
-    if (!customerId && !anonymous) {
-      throw validationError("customerId is required for staff-placed orders");
-    }
-    const customer = preResolved
-      ? { display_name: preResolved.name ?? null, phone_e164: preResolved.phone ?? null }
-      : customerId
-        ? (await q("SELECT * FROM restaurent.customer WHERE id = $1", [customerId]))[0] ?? null
-        : null;
 
     // Address snapshot (delivery only): saved address id or inline address.
     let addressSnapshot = null;
@@ -1399,7 +1467,7 @@ export async function orderPlace(db, actor, input = {}) {
           customer_phone_snapshot, collect_amount_paise, total_paise,
           payment_method, quote_snapshot, slot_id, scheduled_for, idempotency_key, notes,
           created_at, offline_key, offline_number, offline_synced_at, offline_kot_printed)
-       VALUES ($1,$2,$3,$4,$5,$6,'unpaid',$7,$8,$9,$10,$11,$12,
+       VALUES ($1,$2,$3,$4,$5,$6,CASE WHEN $18::bigint = 0 THEN 'paid' ELSE 'unpaid' END,$7,$8,$9,$10,$11,$12,
                CASE WHEN $13 THEN now() ELSE NULL END,
                $14,$15::jsonb,$16,$17,$18,$19,$20,$21::jsonb,$22,$23,$24,$25,
                coalesce($26, now()),$27,$28,CASE WHEN $27::text IS NULL THEN NULL ELSE now() END,$29)
@@ -1419,6 +1487,10 @@ export async function orderPlace(db, actor, input = {}) {
        offline?.kotPrinted === true],
     );
     const order = rows[0];
+    if (plan) {
+      await takeDiscount(q, effective, plan,
+        { orderId, subtotalPaise: quote.subtotal_before_discount_paise, customerId });
+    }
     for (const [i, snap] of snapshots.entries()) {
       const line = quote.lines[i];
       await q(
@@ -1439,6 +1511,8 @@ export async function orderPlace(db, actor, input = {}) {
       orderNumber: num(order.order_number), totalPaise: quote.grand_total_paise,
       orderType, scheduled: Boolean(slotId), state,
       channel: order.channel,
+      ...(quote.discount.amount_paise > 0 ? { discount: { amountPaise: quote.discount.amount_paise,
+        reason: quote.discount.reason, approvedBy: plan?.staff?.approvedBy ?? null } } : {}),
       ...provenanceDetail(order),
       ...(manual ? { entry: manual.entry } : {}),
       ...(isPlainObject(input._auditDetail) ? input._auditDetail : {}),
@@ -1449,7 +1523,7 @@ export async function orderPlace(db, actor, input = {}) {
     let payment = null;
     // Manual entry is the acceptance, so its invoice is issued here.
     let finalOrder = manual ? await issueInvoice(q, effective, order) : order;
-    if (paymentCollected) {
+    if (paymentCollected && collectedAmount > 0) {
       payment = await recordPaymentInTx(q, effective, orderId, {
         amount: collectedAmount,
         method: paymentCollected.method,
@@ -1483,8 +1557,8 @@ export async function orderPlace(db, actor, input = {}) {
 // slot capacity, snapshots, idempotency AND the collected-at-entry payment
 // in ONE transaction. Confirming is the acceptance (FR-MAN-07): ASAP ->
 // accepted + KOT immediately, scheduled -> scheduled (accepted in
-// advance), creator = acceptor. Chef/delivery refused. No manual
-// pricing/discount path exists in the slice pipeline, so none is offered.
+// advance), creator = acceptor. Chef/delivery refused. A discount
+// needs the discounts add-on and stays within the person's limit.
 export async function orderManualCreate(db, actor, input = {}) {
   requireRole(actor, FRONT, "order_manual_create");
   assertPlainObject(input, "input");
@@ -1564,6 +1638,9 @@ export async function orderManualCreate(db, actor, input = {}) {
         _manualCustomer: { id: null, name: customerName, phone: null },
       }),
     _paymentCollected: paymentCollected,
+    discount: input.discount ?? undefined,
+    couponCode: input.couponCode ?? undefined,
+    usePoints: input.usePoints ?? undefined,
     ...(input._offline ? { _offline: input._offline, expectedTotalPaise: input.expectedTotalPaise } : {}),
   });
   return {
@@ -1636,7 +1713,7 @@ export async function orderQueue(db, actor, input = {}) {
       "accepted", "preparing", "ready", "out_for_delivery", "delivery_failed"];
     const rows = await q(
       `SELECT * FROM restaurent.orders
-        WHERE tenant_id = $1 AND ${byNumber ? "order_number = $2" : "state = ANY($2::text[])"}
+        WHERE tenant_id = $1 AND ${byNumber ? "order_number = $2" : "state = ANY($2::text[]) AND order_type <> 'dine_in'"}
         ORDER BY created_at LIMIT 100`,
       [actor.tenantId, byNumber ? input.orderNumber : states],
     );
@@ -1647,13 +1724,16 @@ export async function orderQueue(db, actor, input = {}) {
 }
 
 export async function transitionOrder(db, actor, orderId, to, { reason = null, cancelWindowMinutes = 10,
-  stateMachineActor = null, collectLater = false } = {}) {
+  stateMachineActor = null, collectLater = false, table = false } = {}) {
   let refundId = null;
   const result = await withActor(db, actor, async (q) => {
     // Finding 6: lock the row, then conditional-update on the state we
     // validated — concurrent transitions serialise, loser re-reads the
     // new state and fails the state-machine check instead of overwriting.
     const order = await fetchOrder(q, orderId, { forUpdate: true });
+    if (order.order_type === "dine_in" && !table) {
+      throw new ApiError("STATE_CONFLICT", "this is the bill of a table; open it under Tables", 409);
+    }
     const now = Date.now();
     const withinCancelWindow = order.scheduled_for
       ? new Date(order.scheduled_for).getTime() - now > cancelWindowMinutes * 60_000
@@ -1726,7 +1806,7 @@ export async function transitionOrder(db, actor, orderId, to, { reason = null, c
 
 // Issue the GST invoice in the acceptance transaction. Returns the order
 // row, with invoice columns when the branch has a tax profile.
-async function issueInvoice(q, actor, order) {
+export async function issueInvoice(q, actor, order) {
   const [{ number }] = await q("SELECT restaurent_app.issue_order_invoice($1) AS number", [order.id]);
   if (!number || order.invoice_number === number) return order;
   await audit(q, actor, "invoice.issue", "orders", order.id, { invoiceNumber: number });
@@ -1795,7 +1875,7 @@ export async function kotList(db, actor) {
           orderId: r.order_id, orderNumber: num(r.order_number),
           orderType: r.order_type, state: r.state,
           scheduledFor: iso(r.scheduled_for), createdAt: iso(r.created_at),
-          note: r.order_notes ?? null,
+          note: r.order_notes ?? null, kitchenAt: iso(r.kitchen_at),
           offlineNumber: r.offline_number ?? null, alreadyPrinted: r.offline_kot_printed === true, items: [],
         });
       }
@@ -1806,7 +1886,12 @@ export async function kotList(db, actor) {
         qty: r.qty, note: r.notes,
       });
     }
-    return { orders: [...byOrder.values()] };
+    // What tables ordered, round by round. Here orderId is the id of the
+    // ticket, so printing and the kitchen buttons work the same for both.
+    const tables = await hooks.tickets(q, actor);
+    const orders = [...byOrder.values(), ...tables.orders]
+      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    return { orders, cancelled: tables.cancelled, now: new Date().toISOString() };
   });
 }
 
@@ -1817,6 +1902,8 @@ export async function orderKitchenUpdate(db, actor, input = {}) {
   if (!["preparing", "ready"].includes(to)) {
     throw new ApiError("VALIDATION_ERROR", "kitchen update state must be preparing or ready");
   }
+  const ticket = await withActor(db, actor, (q) => hooks.ticketStep(q, actor, orderId, to));
+  if (ticket) return ticket;
   if (actor.role === "chef") {
     return withActor(db, actor, async (q) => {
       const rows = await q("SELECT * FROM restaurent_app.chef_update_order_state($1, $2)", [orderId, to]);
@@ -1919,8 +2006,17 @@ export async function paymentRecord(db, actor, input = {}) {
   // Finding 6: recordPaymentInTx locks the order row FOR UPDATE via
   // restaurent_app.record_payment_amount, validates amount <= collect under the lock
   // and applies collect/payment_state + payment row + audit atomically.
-  return withActor(db, actor, (q) =>
-    recordPaymentInTx(q, actor, orderId, { amount, method, reference }));
+  return withActor(db, actor, async (q) => {
+    if (actor.role !== "delivery") {
+      const order = await fetchOrder(q, orderId);
+      if (order.order_type === "dine_in" && !order.billed_at) {
+        throw new ApiError("STATE_CONFLICT", "make the bill of this table first", 409);
+      }
+    }
+    const paid = await recordPaymentInTx(q, actor, orderId, { amount, method, reference });
+    if (actor.role !== "delivery") await hooks.tablePaid(q, actor, orderId);
+    return paid;
+  });
 }
 
 // -------------------------------------------------------------- menu admin --
@@ -2216,6 +2312,9 @@ const MODULE_FIELDS = Object.fromEntries(
   ["web_ordering", "manual_orders", "scheduled_orders", "chat_ordering", "voice_ordering", "website",
     // Phase 3, off until switched on.
     "inventory", "employee", "table_reservations", "online_payment", "offline_orders",
+    // Add-ons (docs/add-ons.md), off until switched on.
+    "dine_in", "discounts", "upi_qr", "day_close", "kitchen_display", "pause_orders",
+    "menu_import", "menu_choices", "price_rules", "coupons", "loyalty",
   ].map((m) => [m, boolField(m)]));
 const wholeField = (key, min, max) => ({ key, ok: (v) => Number.isInteger(v) && v >= min && v <= max });
 // Read by bookingRules() in reservations.mjs.
@@ -2223,6 +2322,22 @@ const RESERVATION_FIELDS = {
   durationMinutes: wholeField("duration_minutes", 15, 600), maxParty: wholeField("max_party", 1, 100),
   daysAhead: wholeField("days_ahead", 1, 90), leadMinutes: wholeField("lead_minutes", 0, 2880),
   graceMinutes: wholeField("grace_minutes", 0, 240), autoConfirm: boolField("auto_confirm"),
+};
+
+// Settings of the add-ons. Read by discountLimit() and loyaltyRules() in
+// pricing-addons.mjs, by dine-in.mjs, and by the staff app.
+const ADDON_FIELDS = {
+  discounts: { managerMaxPercent: wholeField("manager_max_percent", 0, 100),
+    cashierMaxPercent: wholeField("cashier_max_percent", 0, 100) },
+  loyalty: { pointsPer100: wholeField("points_per_100", 0, 1000), pointPaise: wholeField("point_paise", 1, 10000),
+    minPoints: wholeField("min_points", 1, 100000), maxPercent: wholeField("max_percent", 1, 100) },
+  upi: { id: orNull("id", (v) => /^[\w.-]{2,100}@[A-Za-z][A-Za-z0-9.-]{1,63}$/.test(v)), payeeName: textField("payee_name", 60) },
+  kitchen: { warnMinutes: wholeField("warn_minutes", 1, 240), lateMinutes: wholeField("late_minutes", 1, 240),
+    sound: boolField("sound") },
+  dineIn: { guestOrders: boolField("guest_orders"),
+    // Plain http only for a test on the restaurant's own network.
+    shopUrl: orNull("shop_url", (v) => isWebUrl(v)
+      || /^http:\/\/(localhost|127\.0\.0\.1|10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2})(:\d{1,5})?\/?$/.test(v)) },
 };
 
 // The 9 chat agents. The orchestrator is the router and has no switch.
@@ -2250,7 +2365,10 @@ async function compositionBranch(q, actor) {
 
 export async function configUpdate(db, actor, input = {}) {
   requireRole(actor, ["owner"], "config_update");
-  const { modules, agents, delivery, gst, website, reservations, ...rest } = assertPlainObject(input.changes, "changes");
+  const { modules, agents, delivery, gst, website, reservations, ...others } = assertPlainObject(input.changes, "changes");
+  const rest = Object.fromEntries(Object.entries(others).filter(([k]) => !Object.hasOwn(ADDON_FIELDS, k)));
+  const addOns = Object.fromEntries(Object.entries(ADDON_FIELDS).filter(([k]) => others[k] !== undefined)
+    .map(([k, fields]) => [k === "dineIn" ? "dine_in" : k, pickConfig(fields, others[k], k)]));
   const patch = pickConfig(CONFIG_FIELDS, rest, "changes");
   const nested = {
     ...(modules === undefined ? {} : { modules: pickConfig(MODULE_FIELDS, modules, "modules") }),
@@ -2260,6 +2378,7 @@ export async function configUpdate(db, actor, input = {}) {
     ...(reservations === undefined ? {}
       : { reservations: pickConfig(RESERVATION_FIELDS, reservations, "reservations") }),
     ...(website === undefined ? {} : { website: pickConfig(WEBSITE_FIELDS, website, "website") }),
+    ...addOns,
   };
   if (!Object.keys(patch).length && !Object.values(nested).some((v) => Object.keys(v).length)) {
     throw validationError("changes is empty");
@@ -2289,6 +2408,12 @@ export async function configUpdate(db, actor, input = {}) {
     }
     if (nested.gst?.enabled === true && await compositionBranch(q, actor)) {
       throw validationError("a composition-scheme branch cannot charge GST");
+    }
+    // Else a bill that is still open could no longer be made or paid.
+    if (nested.modules?.dine_in === false && moduleOn(before, "dine_in")
+        && (await q("SELECT 1 FROM restaurent.orders WHERE tenant_id = $1 AND order_type = 'dine_in' AND state = 'accepted' LIMIT 1",
+          [actor.tenantId])).length) {
+      throw new ApiError("STATE_CONFLICT", "finish the open bills of all tables first", 409);
     }
     const [saved] = await q(
       `UPDATE restaurent.tenant_config

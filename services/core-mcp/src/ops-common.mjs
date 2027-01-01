@@ -7,10 +7,12 @@ import {
   optionalString, requireRole, validationError, withActor,
 } from "./tools.mjs";
 
+/** A list of names: any of them will do. */
 export function requireModule(publicConfig, name) {
-  if (!moduleOn(publicConfig, name)) {
+  const names = [name].flat();
+  if (!names.some((n) => moduleOn(publicConfig, n))) {
     throw new ApiError("MODULE_DISABLED",
-      `${name.replaceAll("_", " ")} is switched off for this restaurant`, 403);
+      `${names[0].replaceAll("_", " ")} is switched off for this restaurant`, 403);
   }
 }
 

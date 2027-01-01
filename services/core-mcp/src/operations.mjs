@@ -5,3 +5,8 @@ import "./reservations.mjs";
 import "./payments.mjs";
 import "./offline.mjs";
 import "./reports.mjs";
+// Add-ons, docs/add-ons.md.
+import "./counter.mjs";
+import "./rewards.mjs";
+import "./menu-tools.mjs";
+import "./dine-in.mjs";

@@ -223,7 +223,8 @@ export function isTerminal(machine, state) {
  *
  * ctx (all optional, checked when present):
  *   actor            role attempting the transition (required for actor check)
- *   order_type       'delivery' | 'takeaway'
+ *   order_type       'delivery' | 'takeaway' | 'dine_in' (a table: 'accepted'
+ *                    while open, 'picked_up' once paid; dine-in.mjs)
  *   reason           mandatory for rejected / delivery_failed / void
  *   owner_approved   true when owner approved a kitchen-started cancel/refund
  *   within_cancel_window  false blocks customer self-cancel
@@ -266,7 +267,7 @@ export function canTransition(machine, from, to, ctx = {}) {
     if (to === 'out_for_delivery' && ctx.order_type !== 'delivery') {
       return deny('STATE_CONFLICT', 'takeaway order cannot go out_for_delivery');
     }
-    if (to === 'picked_up' && ctx.order_type !== 'takeaway') {
+    if (to === 'picked_up' && ctx.order_type === 'delivery') {
       return deny('STATE_CONFLICT', 'delivery order cannot be picked_up');
     }
     if (to === 'delivered' && ctx.order_type !== 'delivery') {
