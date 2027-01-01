@@ -183,3 +183,5 @@ label input[type="text"],label input:not([type]),label input[type="tel"],label i
 /* Online payment, refunds, table bookings */
 .pay-box{margin-top:14px;padding:12px 14px;border-radius:var(--radius-md);background:var(--color-surface-muted)}
 .booking{margin-bottom:12px}
+/* Add-ons: happy hour and table notes */
+.offer-banner{margin:12px 0;background:var(--color-warning-tint);color:#78350F;border-radius:var(--radius-md);padding:10px 14px}

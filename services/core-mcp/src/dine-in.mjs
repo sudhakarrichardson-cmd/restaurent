@@ -432,6 +432,7 @@ const asGuest = (fn) => async (db, actor, input = {}) => {
 const guestInfo = asGuest(async (_q, _who, _input, _config, table) => ({ tableName: table.name }));
 const guestOrder = asGuest(async (q, who, input, config, table) => {
   const { quote, snapshots } = await priceCart(q, who, { lines: input.lines, orderType: "dine_in", _table: true });
+  if (input.preview === true) return { tableName: table.name, orderType: "dine_in", quote, lines: snapshots };
   await assertOpenNow(q, who, config, snapshots);
   if (input.expectedTotalPaise !== undefined && input.expectedTotalPaise !== null && input.expectedTotalPaise !== quote.grand_total_paise) {
     throw new ApiError("PRICE_CHANGED", "the total has changed; please look at it again", 409, { totalPaise: quote.grand_total_paise });

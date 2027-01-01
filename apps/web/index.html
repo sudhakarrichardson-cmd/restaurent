@@ -31,12 +31,14 @@
       <button type="button" id="sampleToggle" class="chip-btn" aria-pressed="false">SAMPLE</button>
       <a id="callBtn" class="chip-btn" href="#" hidden data-i18n="call">Call</a>
       <button type="button" id="bookTableBtn" class="chip-btn" hidden data-i18n="bookTable">Book a table</button>
+      <button type="button" id="menuFileBtn" class="chip-btn" hidden>Menu file</button>
       <button type="button" id="takeOrderBtn" class="chip-btn" hidden>Take order</button>
       <button type="button" id="chatsBtn" class="chip-btn" hidden>Chats</button>
       <button type="button" id="authBtn" class="chip-btn">Login</button>
     </div>
   </div>
   <p id="testMenuNote" class="test-menu-note wrap" hidden data-i18n="testMenu">Test page: the menu, prices, hours and delivery charges are samples.</p>
+  <div id="pausedBanner" class="closed-banner wrap" hidden role="status"></div>
   <div id="closedBanner" class="closed-banner wrap" hidden role="status"></div>
 </header>
 <main class="wrap" id="main">
@@ -63,6 +65,9 @@
     </div>
   </section>
   <div id="menuView">
+    <div id="tableBanner" class="offer-banner" hidden role="status"></div>
+    <div id="tableTickets" aria-live="polite"></div>
+    <p id="offerBanner" class="offer-banner" hidden></p>
     <div class="toolbar" role="search">
       <label class="search-box">
         <span class="sr-only" data-i18n="search">Search menu</span>
@@ -103,14 +108,14 @@
     <div id="cartLines"></div>
     <p id="cartEmpty" class="muted" data-i18n="cartEmpty">Your cart is empty. Add something tasty from the menu.</p>
     <form id="checkoutForm" novalidate>
-      <fieldset>
+      <fieldset data-not-table>
         <legend data-i18n="fulfilment">Delivery or pickup?</legend>
         <div class="segmented wide" id="fulfilmentSeg" role="group">
           <button type="button" data-order-type="delivery" aria-pressed="true" data-i18n="delivery">Delivery</button>
           <button type="button" data-order-type="takeaway" aria-pressed="false" data-i18n="pickup">Pickup</button>
         </div>
       </fieldset>
-      <fieldset>
+      <fieldset data-not-table>
         <legend data-i18n="when">When?</legend>
         <div class="segmented wide" id="whenSeg" role="group">
           <button type="button" data-when="asap" aria-pressed="true" data-i18n="asap">ASAP</button>
@@ -137,11 +142,11 @@
         <legend data-i18n="yourDetails">Your details</legend>
         <div class="two-col">
           <label><span data-i18n="name">Name</span><input name="customerName" autocomplete="name"></label>
-          <label><span data-i18n="phone">Phone</span><input name="customerPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="98XXXXXXXX"></label>
+          <label data-not-table><span data-i18n="phone">Phone</span><input name="customerPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="98XXXXXXXX"></label>
         </div>
         <label><span data-i18n="note">Note for kitchen (optional)</span><input name="note"></label>
       </fieldset>
-      <fieldset>
+      <fieldset data-not-table>
         <legend data-i18n="payment">Payment</legend>
         <label class="radio-row"><input type="radio" name="paymentChoice" value="cash" checked>
           <span data-i18n="cash">Cash</span><span class="muted small" id="cashHint"></span></label>
@@ -150,6 +155,13 @@
         <label class="radio-row" id="onlineRow" hidden><input type="radio" name="paymentChoice" value="online">
           <span data-i18n="payOnline">Pay online now</span></label>
       </fieldset>
+      <div id="couponRow" hidden>
+        <label><span data-i18n="coupon">Coupon code</span>
+          <span class="row-gap"><input id="couponInput" autocomplete="off" autocapitalize="characters" maxlength="20">
+            <button type="button" id="couponApply" class="btn btn-secondary btn-small" data-i18n="apply">Apply</button></span></label>
+        <p id="couponError" class="error" role="alert" hidden></p>
+      </div>
+      <label class="radio-row" id="pointsRow" hidden><input type="checkbox" id="usePoints"><span id="pointsText"></span></label>
       <section class="bill" aria-labelledby="billHeading">
         <h3 id="billHeading" data-i18n="bill">Bill</h3>
         <div id="billLines" aria-live="polite"></div>
@@ -300,6 +312,20 @@
       <p id="manualError" class="error" role="alert" hidden></p>
       <button type="submit" id="manualSubmit" class="btn btn-primary btn-block">Place manual order</button>
     </form>
+  </div>
+</dialog>
+<dialog id="menuFileDialog" class="drawer" aria-labelledby="menuFileHeading">
+  <div class="drawer-head">
+    <h2 id="menuFileHeading">Menu file</h2>
+    <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+  </div>
+  <div class="drawer-body">
+    <p>Save the menu, change it in Excel or Google Sheets, save it there as CSV and choose it here. You see every change before anything happens. A dish that is not in the file stays on the menu.</p>
+    <button type="button" id="menuFileSave" class="btn btn-secondary btn-block">Save the menu as a file</button>
+    <label><span>The changed file (CSV)</span><input type="file" id="menuFileInput" accept=".csv,.tsv,.txt,text/csv"></label>
+    <div id="menuFileResult" aria-live="polite"></div>
+    <p id="menuFileError" class="error" role="alert" hidden></p>
+    <button type="button" id="menuFileApply" class="btn btn-primary btn-block" hidden>Change the menu</button>
   </div>
 </dialog>
 <dialog id="chatsDialog" class="drawer" aria-labelledby="chatsHeading">
