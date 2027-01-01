@@ -135,6 +135,11 @@ Android: see `apps/android/README.md`. CI builds an installable test APK
   orders taken without internet. Online payment works against a stand-in on a
   PC only; no payment company is connected. See
   [docs/restaurant-operations.md](docs/restaurant-operations.md).
+- **Add-ons (`0016` to `0018`):** table orders with split bills and table QR
+  codes, discounts with approval, UPI QR, day close, kitchen timers, pausing
+  online orders, menu file, required choices, happy hours, coupons and points.
+  Each one is off until the owner switches it on. See
+  [docs/add-ons.md](docs/add-ons.md).
 
 ## Secrets
 

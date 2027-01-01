@@ -218,6 +218,23 @@ Go to the Dev server only when each line works, or you have decided it can wait.
 - [ ] A customer books a table in the web shop, the cashier confirms it, and the
       customer sees that.
 
+**Add-ons** (all off at first; what each one does: [guide](add-ons.md))
+- [ ] The cashier sees no Tables tab. The owner switches on "Orders at the table" under
+      Manage > Add-ons, the cashier logs in again, and the tab is there.
+- [ ] Order at a table twice, print both kitchen tickets, take one dish off. The kitchen
+      sees what was cancelled. Split the bill, and pay one half by cash and one by UPI.
+- [ ] Set the web shop address to `http://<your IPv4 address>:8080` and allow guests to
+      order. Scan a table's code with another phone, order, and accept it in the app.
+- [ ] With your own UPI id, the QR code opens your UPI app with the right name and the
+      exact amount. Pay Rs.1 to check it.
+- [ ] The cashier wants to give 20% off and needs a code. The manager's own limit is 10%,
+      so the owner makes it.
+- [ ] Open the cash drawer, take a cash order, close the day with Rs.50 too little. The
+      owner sees Rs.50 missing; the cashier does not.
+- [ ] Download the menu file in the web shop, change one price in Excel, load it again.
+- [ ] Use a coupon and points on one bill. The printed bill shows both.
+- [ ] Switch everything off again: the app looks as before.
+
 **Payment and refunds** (test payment, no real money)
 - [ ] A web order with "Pay online now" can be accepted only after it is paid.
 - [ ] Refusing a paid order sends the money back by itself.
