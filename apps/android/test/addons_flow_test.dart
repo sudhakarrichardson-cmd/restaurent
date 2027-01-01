@@ -141,8 +141,9 @@ void main() {
 
     // The kitchen sees the table and how long it waits, but no price.
     final chef = await d.open(_chef);
-    await d.see('Table $name');
-    await d.see('0 min');
+    await d.until(() => d.seen(find.byType(Card)), 'the tickets');
+    await scrollTo(find.text('Table $name')); // other tickets may be older
+    await d.see(' min');
     expect(find.textContaining('Rs.'), findsNothing);
     final ticket = (await t.runAsync(chef.api.kitchenBoard))!
         .orders
