@@ -186,7 +186,12 @@ function applySeed(hex) {
 /* ---------- UI helpers ---------- */
 let toastTimer;
 function toast(msg) {
-  const el = $("#toast"); el.textContent = msg; el.hidden = false;
+  const el = $("#toast");
+  // An open dialog covers the rest of the page, and screen readers skip what
+  // is outside it: show the message inside the dialog that is in use.
+  const open = $$("dialog[open]");
+  (open.find((d) => d.contains(document.activeElement)) ?? open.at(-1) ?? document.body).append(el);
+  el.textContent = msg; el.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 3600);
 }
 function showError(el, msg) { el.textContent = msg || ""; el.hidden = !msg; }
@@ -1205,7 +1210,7 @@ $("#bookForm").addEventListener("submit", async (e) => {
     book.startsAt = null;
     toast(t(r.state === "confirmed" ? "bookingSure" : "bookingAsked"));
     await Promise.all([showMyBookings(), loadTimes()]);
-    $("#bookDialog .drawer-body").scrollTo({ top: 0 });
+    $("#bookDialog").scrollTo({ top: 0 }); // the new booking is listed at the top
   } catch (ex) {
     if (ex.code === "UNAUTHENTICATED") { clearLogin(); renderAuth(); $("#authDialog").showModal(); }
     showError(err, errText(ex));
