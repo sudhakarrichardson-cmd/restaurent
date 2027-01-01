@@ -247,10 +247,9 @@ class RestaurantApi {
     await tool('order_reject', {'orderId': orderId, 'reason': reason});
   }
 
-  Future<List<KotOrder>> kotList() async {
-    final data = await tool('kot_list');
-    return _orders(data).map(KotOrder.fromJson).toList();
-  }
+  Future<KitchenBoard> kitchenBoard() async =>
+      KitchenBoard.fromJson(await tool('kot_list'));
+  Future<List<KotOrder>> kotList() async => (await kitchenBoard()).orders;
 
   /// state: 'preparing' | 'ready' (backend field is `state`)
   Future<void> orderKitchenUpdate(String orderId, String state) async {
@@ -359,16 +358,26 @@ class RestaurantApi {
   }
 
   /// Server quote grand total (paise) for the manual-entry bill preview.
+  Future<Json> cartQuote({
+    required List<Json> lines,
+    required String orderType,
+    String? branchId,
+    Json extras = const {},
+  }) =>
+      tool('cart_quote', {
+        'lines': lines,
+        'orderType': orderType,
+        if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
+        ...extras,
+      });
+
   Future<int> cartQuoteTotalPaise({
     required List<Json> lines,
     required String orderType,
     String? branchId,
   }) async {
-    final data = await tool('cart_quote', {
-      'lines': lines,
-      'orderType': orderType,
-      if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
-    });
+    final data = await cartQuote(
+        lines: lines, orderType: orderType, branchId: branchId);
     final quote = (data['quote'] as Map?)?.cast<String, dynamic>() ?? const {};
     final total = quote['grand_total_paise'];
     return total is num ? total.toInt() : 0;
@@ -392,6 +401,7 @@ class RestaurantApi {
     String? slotId,
     String? paymentCollectedMethod,
     String? note,
+    Json extras = const {},
   }) async =>
       ManualOrderResult.fromJson(await tool('order_manual_create', {
         'entry': entry,
@@ -412,6 +422,7 @@ class RestaurantApi {
         if (paymentCollectedMethod != null)
           'paymentCollected': {'method': paymentCollectedMethod},
         if (note != null && note.isNotEmpty) 'note': note,
+        ...extras,
       }));
 
   /// Today's sales. The server picks the day in the restaurant's time zone;

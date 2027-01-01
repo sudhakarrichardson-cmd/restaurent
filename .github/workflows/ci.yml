@@ -112,7 +112,7 @@ jobs:
           npm run -s dev:core > "$RUNNER_TEMP/core.log" 2>&1 &
           curl -sf --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8787/health
           cd apps/android
-          CORE_URL=http://127.0.0.1:8787 flutter test -j1 test/core_flow_test.dart test/operations_flow_test.dart
+          CORE_URL=http://127.0.0.1:8787 flutter test -j1 test/core_flow_test.dart test/operations_flow_test.dart test/addons_flow_test.dart
       - run: flutter build apk --debug
         working-directory: apps/android
       - uses: actions/upload-artifact@v4

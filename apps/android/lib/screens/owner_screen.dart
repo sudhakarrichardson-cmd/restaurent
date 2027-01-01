@@ -4,6 +4,8 @@ import '../api/models.dart';
 import '../state/app_session.dart';
 import '../theme/ruchi_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/ops.dart';
+import 'offers_screen.dart';
 
 /// Owner dashboard: today's sales (daily_sales, owner-only tool).
 class OwnerDashboardScreen extends StatefulWidget {
@@ -111,7 +113,7 @@ class _OwnerMenuScreenState extends State<OwnerMenuScreen> {
                 onPressed: () => Navigator.pop(c, v),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text('${v.name} • ${formatPaise(v.pricePaise)}',
+                  child: Text('${v.name} • ${formatPaise(v.listPricePaise)}',
                       style: const TextStyle(fontSize: 17)),
                 ),
               ),
@@ -120,7 +122,7 @@ class _OwnerMenuScreenState extends State<OwnerMenuScreen> {
       );
       if (size == null || !mounted) return;
     }
-    final now = size?.pricePaise ?? item.pricePaise;
+    final now = size?.listPricePaise ?? item.listPricePaise;
     final name = size == null ? item.name : '${item.name} (${size.name})';
     final value = await askText(context,
         title: 'Price of $name',
@@ -182,9 +184,21 @@ class _OwnerMenuScreenState extends State<OwnerMenuScreen> {
               style: const TextStyle(
                   fontSize: 17, fontWeight: FontWeight.w600)),
           subtitle: Text(
-              '${item.category} • ${item.variants.isEmpty ? formatPaise(item.pricePaise) : item.variants.map((v) => '${v.name} ${formatPaise(v.pricePaise)}').join(', ')}'
+              '${item.category} • ${item.variants.isEmpty ? formatPaise(item.listPricePaise) : item.variants.map((v) => '${v.name} ${formatPaise(v.listPricePaise)}').join(', ')}'
               '${item.gstRateBp > 0 ? ' • GST ${item.gstRateBp / 100}%' : ''}'),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (widget.session.tenantConfig?.moduleOn('menu_choices') ?? false)
+              IconButton(
+                tooltip: 'Choices of ${item.name}',
+                constraints: const BoxConstraints(
+                    minWidth: kTargetMin, minHeight: kTargetMin),
+                onPressed: () async {
+                  await openPage<void>(context, 'Choices: ${item.name}',
+                      ChoicesScreen(session: widget.session, item: item));
+                  await _refresh();
+                },
+                icon: const Icon(Icons.checklist),
+              ),
             IconButton(
               tooltip: 'Edit price',
               constraints:

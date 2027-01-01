@@ -125,7 +125,7 @@ class AppDriver {
                 .ancestor(of: f.first, matching: find.byWidgetPredicate(_off))
                 .evaluate()
                 .isEmpty,
-        '$f');
+        f.describeMatch(Plurality.many));
     // In the middle, clear of the bars at the top and bottom.
     await Scrollable.ensureVisible(f.evaluate().single, alignment: 0.5);
     await tester.pump();

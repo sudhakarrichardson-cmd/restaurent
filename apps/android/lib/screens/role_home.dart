@@ -11,12 +11,14 @@ import '../widgets/common.dart';
 import '../widgets/ops.dart';
 import 'cashier_screen.dart';
 import 'chef_screen.dart';
+import 'counter_screen.dart';
 import 'delivery_screen.dart';
 import 'manage_screen.dart';
 import 'manual_order_screen.dart';
 import 'offline_screen.dart';
 import 'owner_screen.dart';
 import 'settings_screen.dart';
+import 'tables_screen.dart';
 import 'work_screen.dart';
 
 /// Role home routing: owner (dashboard/menu/queue), manager+cashier
@@ -38,7 +40,8 @@ class _Tab {
 
 class _RoleHomeState extends State<RoleHome> with WidgetsBindingObserver {
   static const _every = Duration(seconds: 15);
-  int _index = 0;
+  /// By name: a tab can come or go when the owner switches a module.
+  String? _open;
   int _round = 0;
   Timer? _timer;
 
@@ -94,11 +97,16 @@ class _RoleHomeState extends State<RoleHome> with WidgetsBindingObserver {
 
   List<_Tab> _tabs() {
     final s = widget.session;
+    final tables = [
+      if (s.tenantConfig?.moduleOn('dine_in') ?? false)
+        _Tab('Tables', Icons.table_bar, TableBoardScreen(session: s)),
+    ];
     return switch (s.role) {
       StaffRole.owner => [
           _Tab('Dashboard', Icons.dashboard, OwnerDashboardScreen(session: s)),
           _Tab('Menu', Icons.restaurant_menu, OwnerMenuScreen(session: s)),
           _Tab('Orders', Icons.receipt_long, CashierScreen(session: s)),
+          ...tables,
           _Tab('Take Order', Icons.add_shopping_cart,
               ManualOrderScreen(session: s)),
           _Tab('Manage', Icons.settings_applications, ManageScreen(session: s)),
@@ -114,6 +122,7 @@ class _RoleHomeState extends State<RoleHome> with WidgetsBindingObserver {
         ],
       StaffRole.manager || StaffRole.cashier => [
           _Tab('Orders', Icons.receipt_long, CashierScreen(session: s)),
+          ...tables,
           _Tab('Take Order', Icons.add_shopping_cart,
               ManualOrderScreen(session: s)),
           s.role == StaffRole.manager
@@ -131,7 +140,8 @@ class _RoleHomeState extends State<RoleHome> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final tabs = _tabs();
-    final index = _index < tabs.length ? _index : 0;
+    final at = tabs.indexWhere((t) => t.label == _open);
+    final index = at < 0 ? 0 : at;
     final offline = widget.session.offline;
     final waiting = offline.waiting.length;
     final isChef = widget.session.role == StaffRole.chef;
@@ -165,6 +175,15 @@ class _RoleHomeState extends State<RoleHome> with WidgetsBindingObserver {
         ],
       ),
       body: Column(children: [
+        if (OfflineDesk.frontRoles.contains(widget.session.role) &&
+            (widget.session.tenantConfig?.moduleOn('pause_orders') ?? false) &&
+            widget.session.tenantConfig!.isPaused)
+          ProblemBar(
+              'Online orders are paused until '
+              '${formatWhen(widget.session.tenantConfig!.pausedUntil)}.',
+              color: RuchiTokens.warning,
+              action: 'Take orders again',
+              onRetry: () => setPause(context, widget.session, 0)),
         if (widget.session.kotPrinter.problem != null)
           ProblemBar('KOT printing stopped. ${widget.session.kotPrinter.problem}',
               onRetry: widget.session.kotPrinter.retry),
@@ -180,14 +199,18 @@ class _RoleHomeState extends State<RoleHome> with WidgetsBindingObserver {
         Expanded(
           child: IndexedStack(
             index: index,
-            children: [for (final t in tabs) t.body],
+            children: [
+              // The key keeps a half filled-in screen when a tab is added.
+              for (final t in tabs)
+                KeyedSubtree(key: ValueKey(t.label), child: t.body),
+            ],
           ),
         ),
       ]),
       bottomNavigationBar: tabs.length > 1
           ? NavigationBar(
               selectedIndex: index,
-              onDestinationSelected: (i) => setState(() => _index = i),
+              onDestinationSelected: (i) => setState(() => _open = tabs[i].label),
               destinations: [
                 for (final t in tabs)
                   NavigationDestination(

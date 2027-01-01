@@ -68,6 +68,16 @@ class OfflineOrder {
       );
 }
 
+/// Has a happy hour that ends at [until] ("18:30") ended since [savedAt]?
+bool happyHourOver(String until, DateTime? savedAt, DateTime now) {
+  final t = RegExp(r'^(\d\d):(\d\d)$').firstMatch(until);
+  if (t == null || savedAt == null) return true;
+  var end = DateTime(savedAt.year, savedAt.month, savedAt.day,
+      int.parse(t[1]!), int.parse(t[2]!));
+  if (!end.isAfter(savedAt)) end = end.add(const Duration(days: 1));
+  return !now.isBefore(end);
+}
+
 /// Keeps the menu and the prices for when the internet is gone, takes orders
 /// then, and sends them when it is back. Only new orders and the money taken
 /// with them wait here: everything else needs the server, because two people
@@ -101,8 +111,16 @@ class OfflineDesk extends ChangeNotifier {
   bool get enabled =>
       _front && (_session.tenantConfig?.moduleOn('offline_orders') ?? false);
   bool get ready => enabled && _menu != null;
-  List<MenuItem> get menu =>
-      _menu == null ? const [] : MenuItem.parseBrowse(_menu!);
+  List<MenuItem> get menu {
+    final saved = _menu;
+    if (saved == null) return const [];
+    final items = MenuItem.parseBrowse(saved);
+    // The saved copy may be from a happy hour that is over.
+    final at = DateTime.tryParse('${saved['savedAt']}')?.toLocal();
+    final over = (saved['offers'] as List? ?? const []).whereType<Map>()
+        .any((o) => happyHourOver('${o['until']}', at, DateTime.now()));
+    return over ? [for (final i in items) i.atListPrice()] : items;
+  }
 
   /// Orders of another restaurant stay here until this phone is back there.
   List<OfflineOrder> get _mine => _waiting
@@ -143,7 +161,9 @@ class OfflineDesk extends ChangeNotifier {
 
   void _answered(String tool, Json data) {
     if (_front && (tool == 'menu_browse' || tool == 'get_tenant_config')) {
-      tool == 'menu_browse' ? _menu = data : _config = data;
+      tool == 'menu_browse'
+          ? _menu = {...data, 'savedAt': DateTime.now().toIso8601String()}
+          : _config = data;
       _save().catchError((_) {}); // only a copy; the next one may work
     }
     if (_online) return;

@@ -219,7 +219,16 @@ class TenantConfig {
     required this.publicConfig,
     required this.role,
     this.onlinePayment = false,
+    this.pausedUntil,
   });
+
+  /// Online orders are paused until then (add-on).
+  final String? pausedUntil;
+  bool get isPaused =>
+      DateTime.tryParse(pausedUntil ?? '')?.isAfter(DateTime.now()) ?? false;
+
+  /// A stored settings section of an add-on, such as public.loyalty.
+  Json section(String name) => _map(publicConfig[name]);
 
   /// Switched on, and a payment company (or its stand-in) is connected.
   final bool onlinePayment;
@@ -268,6 +277,7 @@ class TenantConfig {
         configVersion: _i(j['configVersion']),
         publicConfig: _map(j['public']),
         onlinePayment: _map(j['onlinePayment'])['ready'] == true,
+        pausedUntil: _sn(j['pausedUntil']),
         role: _s(j['role']),
       );
 }
@@ -368,7 +378,11 @@ class QueueOrder {
     this.stateReason,
     this.invoice,
     this.offlineNumber,
+    this.tableName,
   });
+
+  /// Set on the bill of a table.
+  final String? tableName;
 
   /// The number on the ticket when the order was taken without internet.
   final String? offlineNumber;
@@ -413,6 +427,7 @@ class QueueOrder {
         stateReason: _sn(j['stateReason']),
         invoice: InvoiceInfo.fromJson(j['invoice']),
         offlineNumber: _sn(_map(j['offline'])['number']),
+        tableName: _sn(j['tableName']),
       );
 }
 
@@ -456,7 +471,17 @@ class KotOrder {
     this.note,
     this.offlineNumber,
     this.alreadyPrinted = false,
+    this.kitchenAt,
+    this.tableName,
+    this.round,
   });
+
+  /// When the kitchen got it; the timer counts from here.
+  final String? kitchenAt;
+
+  /// Food for a table: each round of dishes is a ticket of its own.
+  final String? tableName;
+  final int? round;
 
   /// Taken without internet: the ticket was printed with this number then.
   final String? offlineNumber;
@@ -481,6 +506,9 @@ class KotOrder {
         note: _sn(j['note']),
         offlineNumber: _sn(j['offlineNumber']),
         alreadyPrinted: _b(j['alreadyPrinted']),
+        kitchenAt: _sn(j['kitchenAt']),
+        tableName: _sn(j['tableName']),
+        round: j['round'] is num ? _i(j['round']) : null,
       );
 }
 
@@ -519,6 +547,39 @@ class DeliveryOrder {
       );
 }
 
+/// kot_list: the tickets, the dishes taken off a table's order since, and the
+/// server's clock, because a phone's own clock may be wrong.
+class KitchenBoard {
+  const KitchenBoard(this.orders, this.cancelled, this.now);
+  final List<KotOrder> orders;
+  final List<CancelledDish> cancelled;
+  final DateTime now;
+
+  factory KitchenBoard.fromJson(Json j) => KitchenBoard(
+      _list(j['orders']).map(KotOrder.fromJson).toList(),
+      _list(j['cancelled']).map(CancelledDish.fromJson).toList(),
+      DateTime.tryParse(_s(j['now'])) ?? DateTime.now());
+
+  int minutesOf(KotOrder o) {
+    final from = DateTime.tryParse(o.kitchenAt ?? o.createdAt ?? '');
+    final n = from == null ? 0 : now.difference(from).inMinutes;
+    return n < 0 ? 0 : n;
+  }
+}
+
+class CancelledDish {
+  const CancelledDish(this.id, this.dish, this.qty, this.where);
+  final String id, dish, where;
+  final int qty;
+  factory CancelledDish.fromJson(Json j) => CancelledDish(
+      _s(j['id']),
+      j['variantName'] == null
+          ? _s(j['name'])
+          : '${_s(j['name'])} (${j['variantName']})',
+      _i(j['qty'], 1),
+      '${j['tableName'] == null ? '' : 'Table ${j['tableName']}, '}#${_i(j['orderNumber'])}');
+}
+
 /// menu_browse variant/addon option: {id, name, pricePaise, isAvailable}
 class MenuOption {
   const MenuOption({
@@ -526,9 +587,17 @@ class MenuOption {
     required this.name,
     required this.pricePaise,
     required this.isAvailable,
-  });
+    this.choiceId,
+    int? listPricePaise,
+  }) : listPricePaise = listPricePaise ?? pricePaise;
   final String id, name;
   final int pricePaise;
+
+  /// The normal price; [pricePaise] is lower during a happy hour.
+  final int listPricePaise;
+
+  /// The [MenuChoice] this add-on belongs to.
+  final String? choiceId;
   final bool isAvailable;
 
   factory MenuOption.fromJson(Json j) => MenuOption(
@@ -536,7 +605,28 @@ class MenuOption {
         name: _s(j['name']),
         pricePaise: _i(j['pricePaise']),
         isAvailable: _b(j['isAvailable'], true),
+        choiceId: _sn(j['choiceId']),
+        listPricePaise: j['listPricePaise'] is num ? _i(j['listPricePaise']) : null,
       );
+
+  MenuOption atListPrice() => MenuOption(
+      id: id, name: name, pricePaise: listPricePaise, isAvailable: isAvailable,
+      choiceId: choiceId);
+}
+
+/// "Choose 1 curry": between [min] and [max] of the add-ons in this group.
+class MenuChoice {
+  const MenuChoice(this.id, this.name, this.min, this.max);
+  final String id, name;
+  final int min, max;
+  factory MenuChoice.fromJson(Json j) =>
+      MenuChoice(_s(j['id']), _s(j['name']), _i(j['min']), _i(j['max'], 1));
+
+  String get rule => min == max
+      ? 'choose $min'
+      : min == 0
+          ? 'up to $max'
+          : 'choose $min to $max';
 }
 
 /// menu_browse returns a FLAT items[] list (plus sessions[]); category is
@@ -553,8 +643,12 @@ class MenuItem {
     this.sessions = const [],
     this.variants = const [],
     this.addons = const [],
-  });
+    this.choices = const [],
+    int? listPricePaise,
+  }) : listPricePaise = listPricePaise ?? pricePaise;
   final String id, name, category;
+  final int listPricePaise;
+  final List<MenuChoice> choices;
   final int pricePaise, gstRateBp;
   final bool isAvailable;
   final bool? isVeg;
@@ -562,17 +656,29 @@ class MenuItem {
   final List<MenuOption> variants;
   final List<MenuOption> addons;
 
-  MenuItem copyWith({int? pricePaise, bool? isAvailable}) => MenuItem(
+  MenuItem copyWith({int? pricePaise, bool? isAvailable}) => _copy(
+      pricePaise ?? this.pricePaise, isAvailable ?? this.isAvailable,
+      variants, addons);
+
+  /// Without the happy hour it was saved with.
+  MenuItem atListPrice() => _copy(listPricePaise, isAvailable,
+      [for (final v in variants) v.atListPrice()],
+      [for (final a in addons) a.atListPrice()]);
+
+  MenuItem _copy(int price, bool available, List<MenuOption> sizes,
+          List<MenuOption> extras) =>
+      MenuItem(
         id: id,
         name: name,
         category: category,
-        pricePaise: pricePaise ?? this.pricePaise,
+        pricePaise: price,
         gstRateBp: gstRateBp,
-        isAvailable: isAvailable ?? this.isAvailable,
+        isAvailable: available,
         isVeg: isVeg,
         sessions: sessions,
-        variants: variants,
-        addons: addons,
+        variants: sizes,
+        addons: extras,
+        choices: choices,
       );
 
   factory MenuItem.fromJson(Json j) => MenuItem(
@@ -587,6 +693,8 @@ class MenuItem {
             (j['sessions'] as List? ?? const []).whereType<String>().toList(),
         variants: _list(j['variants']).map(MenuOption.fromJson).toList(),
         addons: _list(j['addons']).map(MenuOption.fromJson).toList(),
+        choices: _list(j['choices']).map(MenuChoice.fromJson).toList(),
+        listPricePaise: j['listPricePaise'] is num ? _i(j['listPricePaise']) : null,
       );
 
   static List<MenuItem> parseBrowse(Json data) =>

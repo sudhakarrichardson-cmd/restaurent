@@ -12,8 +12,12 @@ class KotDocument {
     this.tenantName = '',
     this.placedAtLabel = '',
     this.note,
+    this.table,
   });
   final String? note;
+
+  /// "Table 4, round 2"
+  final String? table;
   final String orderNumber, orderType, tenantName, placedAtLabel;
   final List<KotItem> items;
 
@@ -29,6 +33,9 @@ class KotDocument {
             ? 'Scheduled ${formatWhen(o.scheduledFor)}'
             : formatWhen(o.createdAt),
         note: o.note,
+        table: o.tableName == null
+            ? null
+            : 'Table ${o.tableName}${(o.round ?? 1) > 1 ? ', round ${o.round}' : ''}',
       );
 
   List<ReceiptLine> receiptLines() {
@@ -37,7 +44,11 @@ class KotDocument {
         ReceiptLine(tenantName, align: ReceiptAlign.center, bold: true),
       const ReceiptLine('KOT', align: ReceiptAlign.center, bold: true, big: true),
       ReceiptLine('Order: $orderNumber', bold: true, big: true),
-      ReceiptLine('Type: ${prettyState(orderType)}'),
+      if (table != null)
+        for (final w in wrapText(table!, 24))
+          ReceiptLine(w, bold: true, big: true)
+      else
+        ReceiptLine('Type: ${prettyState(orderType)}'),
       if (placedAtLabel.isNotEmpty) ReceiptLine('Time: $placedAtLabel'),
     ];
     lines.add(const ReceiptLine(
@@ -79,6 +90,58 @@ class KotDocument {
   String toText() => receiptLines().map((l) => l.text).join('\n');
 }
 
+/// Tells a kitchen that only has a printer about dishes taken off.
+List<int> cancelledKotBytes(List<CancelledDish> dishes) => (EscPosBuilder()
+      ..init()
+      ..line(const ReceiptLine('CANCELLED',
+          align: ReceiptAlign.center, bold: true, big: true))
+      ..lines([
+        for (final d in dishes) ...[
+          for (final w in wrapText('${d.qty} x ${d.dish}', 24))
+            ReceiptLine(w, bold: true, big: true),
+          ReceiptLine('    ${d.where}'),
+        ],
+      ])
+      ..feed()
+      ..cut())
+    .build();
+
+/// What a UPI app reads: who gets the money, and exactly how much. Null when
+/// the add-on is off or no UPI id is set.
+String? upiLink(TenantConfig? config, int paise, String note) {
+  final upi = config?.section('upi') ?? const {};
+  final id = upi['id'];
+  if (config?.moduleOn('upi_qr') != true || id is! String || paise <= 0) {
+    return null;
+  }
+  final name = upi['payee_name'] is String && upi['payee_name'] != ''
+      ? upi['payee_name'] as String
+      : config!.displayName ?? '';
+  String e(String v) => Uri.encodeComponent(v);
+  return 'upi://pay?pa=$id&pn=${e(name)}'
+      '&am=${paise ~/ 100}.${'${paise % 100}'.padLeft(2, '0')}'
+      '&cu=INR&tn=${e(note)}';
+}
+
+/// Stands on a table: guests scan it and order.
+class TableCodeDocument {
+  const TableCodeDocument(this.tenantName, this.tableName, this.url,
+      {required this.orders});
+  final String tenantName, tableName, url;
+  final bool orders;
+  List<ReceiptLine> receiptLines() => [
+        ReceiptLine(tenantName, align: ReceiptAlign.center, bold: true),
+        for (final w in wrapText('Table $tableName', 24))
+          ReceiptLine(w, align: ReceiptAlign.center, bold: true, big: true),
+        ReceiptLine.qr(url, '[QR code of the table]'),
+        ReceiptLine(orders ? 'Scan to see the menu and order'
+            : 'Scan to see the menu', align: ReceiptAlign.center),
+      ];
+  List<int> toBytes() =>
+      EscPosBuilder().init().lines(receiptLines()).feed().cut().build();
+  String toText() => receiptLines().map((l) => l.text).join('\n');
+}
+
 class BillLineItem {
   const BillLineItem({required this.name, required this.qty,
       required this.unitPricePaise, this.gstRateBp = 0, this.hsnSac});
@@ -114,7 +177,17 @@ class BillDocument {
     this.paymentState = '',
     this.dateLabel = '',
     this.notice,
+    this.tableName,
+    this.discounts = const [],
+    this.upi,
   });
+  final String? tableName;
+
+  /// What the discount is made of; empty: one line for all of it.
+  final List<(String, int)> discounts;
+
+  /// For a QR code with the amount to pay.
+  final String? upi;
   final String tenantName, orderNumber, paymentState, dateLabel;
   final String? notice;
   final String? invoiceNumber, invoiceType, gstin, sellerName, sellerAddress;
@@ -136,7 +209,10 @@ class BillDocument {
   /// igst_total_paise, delivery.total_paise). GST lines come from that
   /// snapshot only; when it is absent they are omitted, never fabricated.
   factory BillDocument.fromQueueOrder(QueueOrder o,
-      {required String tenantName, String? number, String? notice}) {
+      {required String tenantName,
+      String? number,
+      String? notice,
+      TenantConfig? config}) {
     final quote = o.quote ?? const <String, dynamic>{};
     int? opt(String key) =>
         quote[key] is num ? (quote[key] as num).round() : null;
@@ -162,6 +238,14 @@ class BillDocument {
       tenantName: tenantName,
       orderNumber: number ?? '${o.orderNumber}',
       notice: notice,
+      tableName: o.tableName,
+      discounts: [
+        if (discount is Map && discount['parts'] is List)
+          for (final p in (discount['parts'] as List).whereType<Map>())
+            (discountLabel(p), (p['amount_paise'] as num).round()),
+      ],
+      upi: upiLink(config, o.collectAmountPaise,
+          'Order ${number ?? o.orderNumber}'),
       gstin: o.invoice?.gstin,
       invoiceNumber: o.invoice?.number,
       invoiceType: o.invoice?.type,
@@ -205,6 +289,7 @@ class BillDocument {
             'not eligible to collect tax on supplies'))
           ReceiptLine(w, align: ReceiptAlign.center),
       ReceiptLine('Order: $orderNumber'),
+      if (tableName != null) ReceiptLine('Table: $tableName'),
       if (invoiceNumber != null && invoiceNumber!.isNotEmpty)
         ReceiptLine('Invoice: $invoiceNumber'),
       if (dateLabel.isNotEmpty) ReceiptLine('Date: $dateLabel'),
@@ -230,7 +315,11 @@ class BillDocument {
     if (subtotalPaise != null) {
       lines.add(ReceiptLine(twoCol('Subtotal', formatPaise(subtotalPaise!))));
     }
-    if (discountPaise > 0) {
+    if (discounts.isNotEmpty) {
+      for (final (label, paise) in discounts) {
+        lines.add(ReceiptLine(twoCol(label, '-${formatPaise(paise)}')));
+      }
+    } else if (discountPaise > 0) {
       lines.add(ReceiptLine(twoCol('Discount', '-${formatPaise(discountPaise)}')));
     }
     if (taxablePaise != null) {
@@ -259,6 +348,12 @@ class BillDocument {
     }
     if (paymentState.isNotEmpty) {
       lines.add(ReceiptLine('Payment: ${prettyState(paymentState)}'));
+    }
+    if (upi != null) {
+      lines
+        ..add(ReceiptLine.qr(upi!, '[UPI QR code for this amount]'))
+        ..add(const ReceiptLine('Scan to pay with any UPI app',
+            align: ReceiptAlign.center));
     }
     if (notice != null) {
       for (final w in wrapText(notice!)) {
@@ -343,3 +438,10 @@ class CreditNoteDocument {
       EscPosBuilder().init().lines(receiptLines()).feed().cut().build();
   String toText() => receiptLines().map((l) => l.text).join('\n');
 }
+
+/// "Coupon WELCOME10", "Points (40 points)", "Discount (late food)"
+String discountLabel(Map<dynamic, dynamic> part) => switch (part['kind']) {
+      'coupon' => 'Coupon ${part['label']}',
+      'points' => 'Points (${part['label']})',
+      _ => 'Discount (${part['label']})',
+    };

@@ -42,7 +42,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       }, done);
 
   Future<bool> _collect(DeliveryOrder order) async {
-    final method = await askPaymentMethod(context, order.collectAmountPaise);
+    final method = await askPaymentMethod(context,
+        widget.session, order.collectAmountPaise, 'Order ${order.orderNumber}');
     if (method == null) return false;
     await widget.session.api
         .paymentRecord(order.orderId, order.collectAmountPaise, method);
